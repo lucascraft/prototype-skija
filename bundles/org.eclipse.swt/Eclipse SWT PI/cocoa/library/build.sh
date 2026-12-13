@@ -13,17 +13,21 @@
 #     IBM Corporation - initial API and implementation
 #*******************************************************************************
 
-sw_vers -productVersion
+sw_vers -productVersion 2>/dev/null || uname -sr
 
 cd `dirname $0`
 
 if [ "x${MODEL}" = "xx86_64" ]; then
-	export ARCHS="-arch x86_64"
+	if [ "x${ARCHS}" = "x" ]; then
+		export ARCHS="-arch x86_64"
+	fi
 	if [ "x${OUTPUT_DIR}" = "x" ]; then
 		export OUTPUT_DIR=../../../org.eclipse.swt.cocoa.macosx.x86_64
 	fi
 elif [ "x${MODEL}" = "xarm64" ] || [ "x${MODEL}" = "xaarch64" ]; then
-	export ARCHS="-arch arm64"
+	if [ "x${ARCHS}" = "x" ]; then
+		export ARCHS="-arch arm64"
+	fi
 	if [ "x${OUTPUT_DIR}" = "x" ]; then
 		export OUTPUT_DIR=../../../org.eclipse.swt.cocoa.macosx.aarch64
 	fi

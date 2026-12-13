@@ -45,11 +45,11 @@ FRAMEWORK_INCLUDES=-I /System/Library/Frameworks/Cocoa.framework/Headers \
 endif
 
 #SWT_DEBUG = -g
-CFLAGS = -c -xobjective-c -Wall -Wno-deprecated-declarations $(ARCHS) $(SYSROOT_FLAGS) $(SWT_DEBUG) -DUSE_ASSEMBLER -DCOCOA -DATOMIC \
+CFLAGS = -c -xobjective-c -Wall -Wno-deprecated-declarations $(ARCHS) $(SYSROOT_FLAGS) $(SWT_DEBUG) $(EXTRA_CFLAGS) -DUSE_ASSEMBLER -DCOCOA -DATOMIC \
 	-I "$(SWT_JAVA_HOME)/include" \
 	-I "$(SWT_JAVA_HOME)/include/darwin" \
 	$(FRAMEWORK_INCLUDES)
-LFLAGS = -bundle $(ARCHS) $(SYSROOT_FLAGS) -framework Cocoa -framework WebKit -framework CoreServices -framework JavaScriptCore -framework Security -framework SecurityInterface
+LFLAGS = -bundle $(ARCHS) $(SYSROOT_FLAGS) $(EXTRA_LFLAGS) -framework Cocoa -framework WebKit -framework CoreServices -framework JavaScriptCore -framework Security -framework SecurityInterface
 SWT_OBJECTS = swt.o c.o c_stats.o callback.o
 SWTPI_OBJECTS = swt.o os.o os_structs.o os_stats.o os_custom.o
 

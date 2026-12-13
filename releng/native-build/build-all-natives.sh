@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Unified orchestrator to rebuild all 6 Tier-1 Eclipse SWT + Skija native targets:
-#   - macOS Cocoa:   aarch64, x86_64 (Host Apple Clang + universal MacOSX.sdk)
-#   - Linux GTK3/4:  aarch64, x86_64 (AlmaLinux 9 multi-arch Docker containers)
-#   - Windows Win32: x86_64, aarch64 (LLVM clang-cl + lld-link + xwin Docker container)
+# Unified Docker orchestrator to rebuild all 6 Tier-1 Eclipse SWT + Skija native targets:
+#   - macOS Cocoa:   aarch64, x86_64 (Docker container: LLVM Clang 19 + ld64.lld + staged MacOSX.sdk)
+#   - Linux GTK3/4:  aarch64, x86_64 (Docker containers: AlmaLinux 9 multi-arch GCC + GTK3/GTK4)
+#   - Windows Win32: x86_64, aarch64 (Docker container: LLVM clang-cl + lld-link + xwin)
 #
 # Usage:
-#   ./releng/native-build/build-all-natives.sh [--targets all|macos|linux|win32]
+#   ./releng/native-build/build-all-natives.sh [--targets all|macos|linux|win32] [--macos-host]
 set -euo pipefail
 
 export PATH="/Applications/Docker.app/Contents/Resources/bin:/opt/homebrew/bin:/usr/local/bin:${PATH}"
@@ -14,31 +14,34 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 
 TARGETS="all"
+MACOS_MODE="--docker"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --targets)
       TARGETS="$2"
       shift 2
       ;;
+    --macos-host)
+      MACOS_MODE="--host"
+      shift
+      ;;
     *)
-      echo "Unknown option: $1 (expected --targets all|macos|linux|win32)" >&2
+      echo "Unknown option: $1 (expected --targets all|macos|linux|win32 or --macos-host)" >&2
       exit 1
       ;;
   esac
 done
 
-chmod +x "${SCRIPT_DIR}/build-macos-natives.sh" \
+chmod +x "${SCRIPT_DIR}/prepare-macos-sdk.sh" \
+         "${SCRIPT_DIR}/build-macos-natives.sh" \
          "${SCRIPT_DIR}/build-linux-natives.sh" \
          "${SCRIPT_DIR}/build-win32-natives.sh" \
+         "${SCRIPT_DIR}/docker-entrypoint-macos.sh" \
          "${SCRIPT_DIR}/docker-entrypoint-linux.sh" \
          "${SCRIPT_DIR}/docker-entrypoint-win32.sh"
 
 if [[ "${TARGETS}" == "all" || "${TARGETS}" == "macos" ]]; then
-  if [[ "$(uname -s)" == "Darwin" ]]; then
-    "${SCRIPT_DIR}/build-macos-natives.sh" aarch64 x86_64
-  else
-    echo "Skipping host macOS build on non-Darwin OS (use Dockerfile.macos-osxcross on Linux CI)."
-  fi
+  "${SCRIPT_DIR}/build-macos-natives.sh" "${MACOS_MODE}" aarch64 x86_64
 fi
 
 if [[ "${TARGETS}" == "all" || "${TARGETS}" == "linux" ]]; then

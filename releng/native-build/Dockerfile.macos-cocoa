@@ -1,0 +1,36 @@
+# Cross-compiles and ad-hoc signs SWT macOS Cocoa JNI bundles (.jnilib) for BOTH
+# cocoa.macosx.aarch64 (arm64) and cocoa.macosx.x86_64 (x86_64) inside a Linux container
+# using LLVM Clang 19 + ld64.lld 19 (-Wl,-adhoc_codesign), Adoptium macOS JDK 21 JNI headers,
+# and a mounted/staged MacOSX.sdk (/opt/MacOSX.sdk).
+FROM ubuntu:24.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    clang-19 \
+    curl \
+    file \
+    lld-19 \
+    llvm-19 \
+    make \
+    openjdk-21-jdk-headless \
+    python3 \
+    tar \
+    xz-utils && \
+    ln -sf /usr/bin/ld64.lld-19 /usr/local/bin/ld64.lld && \
+    rm -rf /var/lib/apt/lists/*
+
+# Fetch Adoptium Temurin JDK 21 macOS headers (include/jni.h + include/darwin/jni_md.h)
+RUN set -eux; \
+    mkdir -p /opt/macos-jdk; \
+    curl -fsSL "https://api.adoptium.net/v3/binary/latest/21/ga/mac/aarch64/jdk/hotspot/normal/eclipse?project=jdk" \
+      | tar -xz -C /tmp; \
+    cp -R /tmp/jdk-*/Contents/Home/include /opt/macos-jdk/include; \
+    rm -rf /tmp/jdk-*
+
+COPY docker-entrypoint-macos.sh /usr/local/bin/docker-entrypoint-macos.sh
+RUN chmod +x /usr/local/bin/docker-entrypoint-macos.sh
+
+WORKDIR /workspace
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint-macos.sh"]
