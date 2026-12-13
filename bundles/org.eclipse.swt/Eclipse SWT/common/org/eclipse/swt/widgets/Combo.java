@@ -147,22 +147,24 @@ public void setItems (String... items) {
 //	ignoreSelection = false;
 }
 
+@Override
 public void addSegmentListener(SegmentListener listener) {
-	System.out.println("WARN: Not implemented yet: " + new Throwable().getStackTrace()[0]);
+	super.addSegmentListener(listener);
 }
 
+@Override
 public void removeSegmentListener(SegmentListener listener) {
-	System.out.println("WARN: Not implemented yet: " + new Throwable().getStackTrace()[0]);
+	super.removeSegmentListener(listener);
 }
 
+@Override
 public int getCaretPosition() {
-	System.out.println("WARN: Not implemented yet: " + new Throwable().getStackTrace()[0]);
-	return -1;
+	return super.getCaretPosition();
 }
 
+@Override
 public Point getCaretLocation() {
-	System.out.println("WARN: Not implemented yet: " + new Throwable().getStackTrace()[0]);
-	return null;
+	return super.getCaretLocation();
 }
 
 

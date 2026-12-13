@@ -2743,8 +2743,14 @@ public class Table extends CustomComposite {
 	 */
 	public void setSortColumn(TableColumn column) {
 		checkWidget();
-
-		logNotImplemented();
+		if (column != null && column.isDisposed()) {
+			error(SWT.ERROR_INVALID_ARGUMENT);
+		}
+		if (column != null && column.getParent() != this) {
+			return;
+		}
+		this.sortColumn = column;
+		redraw();
 	}
 
 	@Override
@@ -2771,7 +2777,11 @@ public class Table extends CustomComposite {
 	 */
 	public void setSortDirection(int direction) {
 		checkWidget();
-		logNotImplemented();
+		if (direction != SWT.UP && direction != SWT.DOWN && direction != SWT.NONE) {
+			return;
+		}
+		this.sortDirection = direction;
+		redraw();
 	}
 
 	void setSubImagesVisible(boolean visible) {

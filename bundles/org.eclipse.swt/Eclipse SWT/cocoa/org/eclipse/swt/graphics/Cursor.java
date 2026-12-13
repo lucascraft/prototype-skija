@@ -380,6 +380,18 @@ void createNSCursor(int hotspotX, int hotspotY, byte[] buffer, int width, int he
  *
  * @since 3.0
  */
+/**
+ * @since 3.131
+ */
+public Cursor(Device device, ImageDataProvider imageDataProvider, int hotspotX, int hotspotY) {
+	this(device, checkProvider(imageDataProvider), hotspotX, hotspotY);
+}
+
+private static ImageData checkProvider(ImageDataProvider provider) {
+	if (provider == null) SWT.error(SWT.ERROR_NULL_ARGUMENT);
+	return provider.getImageData(100);
+}
+
 public Cursor(Device device, ImageData source, int hotspotX, int hotspotY) {
 	super(device);
 	if (source == null) SWT.error(SWT.ERROR_NULL_ARGUMENT);

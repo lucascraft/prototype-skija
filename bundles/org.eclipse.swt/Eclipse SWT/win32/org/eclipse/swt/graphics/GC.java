@@ -330,6 +330,21 @@ public void drawImage (Image image, int x, int y) {
 	innerGC.drawImage(image, x, y);
 }
 
+/**
+ * Draws the source image scaled into the destination rectangle.
+ *
+ * @since 3.132
+ */
+public void drawImage (Image image, int destX, int destY, int destWidth, int destHeight) {
+	if (isDisposed()) SWT.error(SWT.ERROR_GRAPHIC_DISPOSED);
+	if (destWidth == 0 || destHeight == 0) return;
+	if (destWidth < 0 || destHeight < 0) SWT.error(SWT.ERROR_INVALID_ARGUMENT);
+	if (image == null) SWT.error(SWT.ERROR_NULL_ARGUMENT);
+	if (image.isDisposed()) SWT.error(SWT.ERROR_INVALID_ARGUMENT);
+	Rectangle b = image.getBounds();
+	innerGC.drawImage(image, 0, 0, b.width, b.height, destX, destY, destWidth, destHeight);
+}
+
 
 /**
  * Copies a rectangular area from the source image into a (potentially

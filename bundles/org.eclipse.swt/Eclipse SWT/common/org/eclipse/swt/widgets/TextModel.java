@@ -44,13 +44,7 @@ class TextModel {
 	}
 
 	void replaceSelectedTextWith(String string) {
-		int start = getSelectionStart();
-		replaceWith(string, start, getSelectionEnd());
-		setCaretOffset(start + string.length());
-		clearSelection();
-		if (string.length() > 0) {
-			sendTextModified();
-		}
+		replaceWith(string, getSelectionStart(), getSelectionEnd());
 	}
 
 
@@ -65,8 +59,44 @@ class TextModel {
 
 		text = sb.toString();
 		caretOffset = start + string.length();
+		selectionStart = selectionEnd = -1;
 		sendTextModified();
-		clearSelection();
+	}
+
+	void removePreviousWord() {
+		if (isTextSelected()) {
+			replaceSelectedTextWith("");
+			return;
+		}
+		int end = getCaretOffset();
+		if (end <= 0) {
+			return;
+		}
+		int start = end - 1;
+		while (start > 0 && !isWordCharAt(start)) {
+			start--;
+		}
+		while (start > 0 && isWordCharAt(start - 1)) {
+			start--;
+		}
+		replaceWith("", start, end);
+	}
+
+	void removeToLineStart() {
+		if (isTextSelected()) {
+			replaceSelectedTextWith("");
+			return;
+		}
+		int end = getCaretOffset();
+		if (end <= 0) {
+			return;
+		}
+		TextLocation loc = getLocation(end);
+		loc.column = 0;
+		int start = getOffset(loc);
+		if (start < end) {
+			replaceWith("", start, end);
+		}
 	}
 
 	void removeCharacterBeforeCaret() {
@@ -101,7 +131,7 @@ class TextModel {
 		}
 		this.text = text;
 		caretOffset = 0;
-		clearSelection();
+		selectionStart = selectionEnd = -1;
 		sendTextModified();
 	}
 
@@ -175,13 +205,13 @@ class TextModel {
 	}
 
 	void insert(String string) {
+		if (string == null) {
+			SWT.error(SWT.ERROR_NULL_ARGUMENT);
+		}
 		if (isTextSelected()) {
 			replaceSelectedTextWith(string);
-		} else {
+		} else if (!string.isEmpty()) {
 			insert(string, getCaretOffset());
-		}
-		if (string.length() > 0) {
-			sendTextModified();
 		}
 	}
 
@@ -194,7 +224,8 @@ class TextModel {
 		sb.append(text.substring(offset));
 
 		text = sb.toString();
-		setCaretOffset(getCaretOffset() + string.length());
+		setCaretOffset(offset + string.length());
+		selectionStart = selectionEnd = -1;
 		sendTextModified();
 	}
 
@@ -408,13 +439,12 @@ class TextModel {
 
 	void insert(char character) {
 		char[] chars = { normalize(character) };
-		String text = new String(chars);
+		String str = new String(chars);
 		if (isTextSelected()) {
-			replaceWith(text, getSelectionStart(), getSelectionEnd());
+			replaceWith(str, getSelectionStart(), getSelectionEnd());
 		} else {
-			insert(text);
+			insert(str, getCaretOffset());
 		}
-		clearSelection();
 	}
 
 	private char normalize(char character) {

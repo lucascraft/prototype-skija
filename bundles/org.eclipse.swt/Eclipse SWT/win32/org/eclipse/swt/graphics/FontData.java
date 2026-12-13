@@ -81,6 +81,18 @@ public final class FontData {
 /**
  * Constructs a new uninitialized font data.
  */
+/**
+ * @since 3.131
+ */
+public FontData(FontData fontData) {
+	this(checkFontData(fontData));
+}
+
+private static String checkFontData(FontData fontData) {
+	if (fontData == null) SWT.error(SWT.ERROR_NULL_ARGUMENT);
+	return fontData.toString();
+}
+
 public FontData() {
 	data = new LOGFONT ();
 	// We set the charset field so that

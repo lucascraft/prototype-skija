@@ -73,6 +73,6 @@ public class SkijaFontMetrics extends FontMetricsHandle {
 
 	@Override
 	public double getAverageCharacterWidth() {
-		return metrics.getAvgCharWidth();
+		return DPIUtil.autoScaleDown(metrics.getAvgCharWidth());
 	}
 }

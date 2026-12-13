@@ -3454,4 +3454,20 @@ Point getSurfaceOrigin () {
 	return super.getSurfaceOrigin( );
 }
 
+/**
+ * @since 3.133
+ */
+public int getZoom() {
+	checkWidget();
+	return org.eclipse.swt.internal.DPIUtil.getNativeDeviceZoom();
+}
+
+/**
+ * @since 3.134
+ */
+public void setDarkThemePreferred(boolean preferred) {
+	checkWidget();
+	display.setDarkThemePreferred(preferred);
+}
+
 }

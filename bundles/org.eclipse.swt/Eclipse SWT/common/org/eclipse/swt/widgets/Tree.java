@@ -671,6 +671,19 @@ public class Tree extends CustomComposite {
 		clear(new int[]{index});
 	}
 
+	public void clear(int index, boolean all) {
+		checkWidget();
+		int count = getItemCount();
+		if (index < 0 || index >= count) error(SWT.ERROR_INVALID_RANGE);
+		clear(new int[]{index});
+		if (all) {
+			TreeItem item = isVirtual() ? virtualItemsList.get(index) : itemsList.get(index);
+			if (item != null && !item.isDisposed()) {
+				item.clearAll(true);
+			}
+		}
+	}
+
 	/**
 	 * Removes the items from the receiver which are between the given
 	 * zero-relative start and end indices (inclusive). The text, icon and other
@@ -2977,8 +2990,14 @@ public class Tree extends CustomComposite {
 	 */
 	public void setSortColumn(TreeColumn column) {
 		checkWidget();
-
-		logNotImplemented();
+		if (column != null && column.isDisposed()) {
+			error(SWT.ERROR_INVALID_ARGUMENT);
+		}
+		if (column != null && column.getParent() != this) {
+			return;
+		}
+		this.sortColumn = column;
+		redraw();
 	}
 
 	@Override
@@ -3006,7 +3025,11 @@ public class Tree extends CustomComposite {
 	 */
 	public void setSortDirection(int direction) {
 		checkWidget();
-		logNotImplemented();
+		if (direction != SWT.UP && direction != SWT.DOWN && direction != SWT.NONE) {
+			return;
+		}
+		this.sortDirection = direction;
+		redraw();
 	}
 
 	void setSubImagesVisible(boolean visible) {
@@ -3275,8 +3298,26 @@ public class Tree extends CustomComposite {
 		eventTable.unhook(SWT.Collapse, listener);
 	}
 
-	public void setInsertMark(Object object, boolean b) {
-		// TODO Auto-generated method stub
+	private TreeItem insertMarkItem;
+	private boolean insertMarkBefore;
+
+	public void setInsertMark(TreeItem item, boolean before) {
+		checkWidget();
+		if (item != null && item.isDisposed()) error(SWT.ERROR_INVALID_ARGUMENT);
+		if (item != null && item.getParent() != this) return;
+		this.insertMarkItem = item;
+		this.insertMarkBefore = before;
+		redraw();
+	}
+
+	public TreeItem getInsertMarkItem() {
+		checkWidget();
+		return insertMarkItem;
+	}
+
+	public boolean isInsertMarkBefore() {
+		checkWidget();
+		return insertMarkBefore;
 	}
 
 	public void setTopItem(TreeItem item) {

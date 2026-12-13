@@ -2869,6 +2869,8 @@ public Thread getSyncThread () {
 @Override
 public Color getSystemColor (int id) {
 	checkDevice ();
+	Color themed = getThemedSystemColor (id);
+	if (themed != null) return themed;
 	GdkRGBA gdkRGBA = null;
 	switch (id) {
 	case SWT.COLOR_LINK_FOREGROUND: 					gdkRGBA = copyRGBA(COLOR_LINK_FOREGROUND_RGBA); break;
@@ -6306,6 +6308,14 @@ public boolean isRescalingAtRuntime() {
 public boolean setRescalingAtRuntime(boolean activate) {
 	// not implemented for GTK
 	return false;
+}
+
+/**
+ * @since 3.134
+ */
+public void setDarkThemePreferred(boolean preferred) {
+	checkDevice();
+	OS.setTheme(preferred);
 }
 
 }

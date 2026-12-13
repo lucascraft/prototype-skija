@@ -5902,5 +5902,14 @@ private static void resizeFont(Control control, int newZoom) {
 		control.setFont(Font.win32_new(font, newZoom));
 	}
 }
+
+/**
+ * @since 3.133
+ */
+public boolean setAutoscalingMode(AutoscalingMode autoscalingMode) {
+	checkWidget();
+	this.autoScaleDisabled = autoscalingMode != AutoscalingMode.ENABLED;
+	return true;
+}
 }
 

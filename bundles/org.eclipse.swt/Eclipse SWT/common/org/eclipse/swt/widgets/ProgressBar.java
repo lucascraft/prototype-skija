@@ -360,15 +360,29 @@ public class ProgressBar extends CustomControl {
 		}
 		
 		
+		var theme = getDisplay().getActiveTheme();
+		int arc = theme != null ? theme.getEffectiveProgressArc(b.height) : 0;
 		var prevBG = gc.getBackground();
-		gc.setBackground(getDisplay().getSystemColor(SWT.COLOR_WHITE));
+		gc.setBackground(theme != null
+				? theme.getColor(org.eclipse.swt.theme.SwtThemeConfiguration.TOKEN_PROGRESS_TRACK_BACKGROUND)
+				: getDisplay().getSystemColor(SWT.COLOR_WHITE));
 
-		gc.fillRectangle(b.x + 1, b.y + 1, b.width - 2, b.height - 2);
-		gc.setBackground(getDisplay().getSystemColor(SWT.COLOR_BLUE));
+		if (arc > 0) {
+			gc.fillRoundRectangle(b.x + 1, b.y + 1, b.width - 2, b.height - 2, arc, arc);
+		} else {
+			gc.fillRectangle(b.x + 1, b.y + 1, b.width - 2, b.height - 2);
+		}
+		gc.setBackground(theme != null
+				? theme.getColor(org.eclipse.swt.theme.SwtThemeConfiguration.TOKEN_PROGRESS_BAR_NORMAL)
+				: getDisplay().getSystemColor(SWT.COLOR_BLUE));
 		if (getState() == SWT.PAUSED)
-			gc.setBackground(getDisplay().getSystemColor(SWT.COLOR_YELLOW));
+			gc.setBackground(theme != null
+					? theme.getColor(org.eclipse.swt.theme.SwtThemeConfiguration.TOKEN_PROGRESS_BAR_PAUSED)
+					: getDisplay().getSystemColor(SWT.COLOR_YELLOW));
 		else if (getState() == SWT.ERROR) {
-			gc.setBackground(getDisplay().getSystemColor(SWT.COLOR_RED));
+			gc.setBackground(theme != null
+					? theme.getColor(org.eclipse.swt.theme.SwtThemeConfiguration.TOKEN_PROGRESS_BAR_ERROR)
+					: getDisplay().getSystemColor(SWT.COLOR_RED));
 		}
 
 		if ((SWT.INDETERMINATE & getStyle()) != 0) {
@@ -396,8 +410,11 @@ public class ProgressBar extends CustomControl {
 
 			int pixelWidth = (int) ((b.width - 2) * (((double) diff) / (double) (completeDiff)));
 
-
-			gc.fillRectangle(new Rectangle(b.x + 1, b.y + 1, pixelWidth, b.height - 2));
+			if (arc > 0 && pixelWidth > 0) {
+				gc.fillRoundRectangle(b.x + 1, b.y + 1, pixelWidth, b.height - 2, arc, arc);
+			} else {
+				gc.fillRectangle(new Rectangle(b.x + 1, b.y + 1, pixelWidth, b.height - 2));
+			}
 
 		} else if ((getStyle() & SWT.VERTICAL) != 0) {
 
@@ -449,9 +466,17 @@ public class ProgressBar extends CustomControl {
 		
 		
 		var prevFG = gc.getForeground();
+		var theme = getDisplay().getActiveTheme();
+		int arc = theme != null ? theme.getEffectiveProgressArc(b.height) : 0;
 
-		gc.setForeground(getDisplay().getSystemColor(SWT.COLOR_BLACK));
-		gc.drawRectangle(b);
+		gc.setForeground(theme != null
+				? theme.getColor(org.eclipse.swt.theme.SwtThemeConfiguration.TOKEN_PROGRESS_TRACK_BORDER)
+				: getDisplay().getSystemColor(SWT.COLOR_BLACK));
+		if (arc > 0) {
+			gc.drawRoundRectangle(b.x, b.y, b.width - 1, b.height - 1, arc, arc);
+		} else {
+			gc.drawRectangle(b);
+		}
 		gc.setForeground(prevFG);
 
 	}

@@ -40,7 +40,7 @@ abstract class NativeBasedCustomScrollable extends Scrollable {
 				scrollWidget.setHasHorizontalScroller(true);
 			if ((style & SWT.V_SCROLL) != 0)
 				scrollWidget.setHasVerticalScroller(true);
-			scrollWidget.setBorderType(hasBorder() ? OS.NSBezelBorder : OS.NSNoBorder);
+			scrollWidget.setBorderType(hasBorder() ? (SWT.USE_SKIJA ? 1 /* NSLineBorder */ : OS.NSBezelBorder) : OS.NSNoBorder);
 			scrollView = scrollWidget;
 		}
 		NSView widget = (NSView) new SWTCanvasView().alloc();

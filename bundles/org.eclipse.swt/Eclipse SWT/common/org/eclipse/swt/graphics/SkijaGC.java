@@ -66,6 +66,8 @@ public class SkijaGC extends GCHandle {
 	private float miterLimit = 10;
 	private int fillRule = SWT.FILL_EVEN_ODD;
 	private int antialias;
+	private int textAntialias = SWT.DEFAULT;
+	private boolean xorMode = false;
 	private int alpha = 255;
 	private boolean hasAlphaLayer = false;
 	private Pattern foregroundPattern;
@@ -527,14 +529,16 @@ public class SkijaGC extends GCHandle {
 	}
 
 	public static byte[] convertToRGBA(ImageData imageData) {
-		ImageData transparencyData = imageData.getTransparencyMask();
+		var alphaData = imageData.alphaData;
+		ImageData transparencyData = (alphaData == null && imageData.alpha == -1)
+				? imageData.getTransparencyMask()
+				: null;
 		byte[] convertedData = new byte[imageData.width * imageData.height * 4];
 		byte defaultAlpha = (byte)255;
 
 		var source = imageData.data;
 		int bytesPerPixel = source.length / (imageData.width * imageData.height);
 
-		var alphaData = imageData.alphaData;
 		if (imageData.alpha != -1) {
 			defaultAlpha = (byte) imageData.alpha;
 		}
@@ -561,26 +565,28 @@ public class SkijaGC extends GCHandle {
 				}
 
 				byte a = (byte)255;
-				if (transparencyData != null) {
+				if (alphaData != null && alphaData.length > arrayPos) {
+					a = alphaData[arrayPos];
+				} else if (imageData.alpha != -1) {
+					a = defaultAlpha;
+				} else if (transparencyData != null) {
 					if (transparencyData.getPixel(x, y) != 1) {
 						a = (byte) 0;
+					}
+				} else if (byteSourceContainsAlpha && imageData.palette.isDirect) {
+					int rgbMask = imageData.palette.redMask | imageData.palette.greenMask | imageData.palette.blueMask;
+					int alphaMask = ~rgbMask;
+					if (alphaMask != 0) {
+						a = (byte) ((pixel & alphaMask) >>> Integer.numberOfTrailingZeros(alphaMask));
 					}
 				}
 
 				var index = arrayPos * 4;
 
-				convertedData[index + 0] = (byte) r;
-				convertedData[index + 1] = (byte) g;
-				convertedData[index + 2] = (byte) b;
-				convertedData[index + 3] = (byte) a;
-
-//				if (alphaData != null && alphaData.length > arrayPos) {
-//					convertedData[index + 3] = alphaData[arrayPos];
-//				} else if (imageData.alpha != -1) {
-//					convertedData[index + 3] = defaultAlpha;
-//				} else if(!byteSourceContainsAlpha) {
-//					convertedData[index + 3] = defaultAlpha;
-//				}
+				convertedData[index + 0] = r;
+				convertedData[index + 1] = g;
+				convertedData[index + 2] = b;
+				convertedData[index + 3] = a;
 			}
 		}
 
@@ -1109,30 +1115,71 @@ public class SkijaGC extends GCHandle {
 		return FONT_CACHE.computeIfAbsent(fontData, SkijaGC::createSkijaFont);
 	}
 
-	static Font createSkijaFont(FontData fontData) {
-		FontStyle style = FontStyle.NORMAL;
-		boolean isBold = (fontData.getStyle() & SWT.BOLD) != 0;
-		boolean isItalic = (fontData.getStyle() & SWT.ITALIC) != 0;
+	static FontStyle toSkijaFontStyle(int swtStyle) {
+		boolean isBold = (swtStyle & SWT.BOLD) != 0;
+		boolean isItalic = (swtStyle & SWT.ITALIC) != 0;
 		if (isBold && isItalic) {
-			style = FontStyle.BOLD_ITALIC;
+			return FontStyle.BOLD_ITALIC;
 		} else if (isBold) {
-			style = FontStyle.BOLD;
+			return FontStyle.BOLD;
 		} else if (isItalic) {
-			style = FontStyle.ITALIC;
+			return FontStyle.ITALIC;
 		}
-		Font skijaFont = new Font(Typeface.makeFromName(fontData.getName(), style));
-		int fontSize = DPIUtil.scaleUp(fontData.getHeight(), DPIUtil.getNativeDeviceZoom());
+		return FontStyle.NORMAL;
+	}
+
+	static Font createSkijaFont(FontData fontData) {
+		int swtStyle = fontData.getStyle();
+		boolean isBold = (swtStyle & SWT.BOLD) != 0;
+		boolean isItalic = (swtStyle & SWT.ITALIC) != 0;
+		FontStyle style = toSkijaFontStyle(swtStyle);
+
+		Typeface typeface = null;
+		String fontName = fontData.getName();
+		if (fontName != null && !fontName.isBlank()) {
+			try {
+				typeface = FontMgr.getDefault().matchFamilyStyle(fontName, style);
+			} catch (Throwable ignored) {
+			}
+			if (typeface == null) {
+				try {
+					typeface = Typeface.makeFromName(fontName, style);
+				} catch (Throwable ignored) {
+				}
+			}
+		}
+		if (typeface == null) {
+			typeface = Typeface.makeDefault();
+		}
+
+		Font skijaFont = new Font(typeface);
+		// Synthesize bold/italic when the matched font family lacks dedicated bold/italic faces (e.g. Monaco)
+		if (isBold && typeface != null && typeface.getFontStyle().getWeight() < FontWeight.SEMI_BOLD) {
+			skijaFont.setEmboldened(true);
+		}
+		if (isItalic && typeface != null && typeface.getFontStyle().getSlant() == FontSlant.UPRIGHT) {
+			skijaFont.setSkewX(-0.20f);
+		}
+
+		float fontSize = DPIUtil.autoScaleUp((float) fontData.getHeight());
 		if (SWT.getPlatform().equals("win32")) {
 			fontSize *= skijaFont.getSize() / Display.getDefault().getSystemFont().getFontData()[0].getHeight();
 		}
 		if (SWT.getPlatform().equals("gtk")) {
 			// SWT's font size is in points, 1pt = 1/72 inch, adjust skija font size to this
-			fontSize = (fontSize * Display.getDefault().getDPI().y) / 72;
+			fontSize = (fontSize * Display.getDefault().getDPI().y) / 72f;
 		}
 		skijaFont.setSize(fontSize);
 		skijaFont.setEdging(FontEdging.SUBPIXEL_ANTI_ALIAS);
 		skijaFont.setSubpixel(true);
 		return skijaFont;
+	}
+
+	void drawParagraph(io.github.humbleui.skija.paragraph.Paragraph paragraph, int x, int y) {
+		if (paragraph == null || isDisposed()) {
+			return;
+		}
+		paragraph.paint(surface.getCanvas(), DPIUtil.autoScaleUp(x), DPIUtil.autoScaleUp(y));
 	}
 
 	@Override
@@ -1433,13 +1480,12 @@ public class SkijaGC extends GCHandle {
 
 	@Override
 	void checkGC(int mask) {
-		System.err.println("WARN: Not implemented yet: " + new Throwable().getStackTrace()[0]);
+		// SkijaGC maintains graphics state eagerly on its Skija Paint/Canvas.
 	}
 
 	@Override
 	boolean isClipped() {
-		System.err.println("WARN: Not implemented yet: " + new Throwable().getStackTrace()[0]);
-		return false;
+		return isClipSet;
 	}
 
 	@Override
@@ -1449,19 +1495,36 @@ public class SkijaGC extends GCHandle {
 
 	@Override
 	void getClipping(Region region) {
-		System.err.println("WARN: Not implemented yet: " + new Throwable().getStackTrace()[0]);
+		if (isDisposed()) {
+			SWT.error(SWT.ERROR_GRAPHIC_DISPOSED);
+		}
+		if (region == null) {
+			SWT.error(SWT.ERROR_NULL_ARGUMENT);
+		}
+		if (region.isDisposed()) {
+			SWT.error(SWT.ERROR_INVALID_ARGUMENT);
+		}
+		Rectangle existing = region.getBounds();
+		if (existing.width > 0 && existing.height > 0) {
+			region.subtract(existing);
+		}
+		region.add(getClipping());
 	}
 
 	@Override
 	protected int getAdvanceWidth(char ch) {
-		System.err.println("WARN: Not implemented yet: " + new Throwable().getStackTrace()[0]);
-		return 0;
+		if (isDisposed()) {
+			SWT.error(SWT.ERROR_GRAPHIC_DISPOSED);
+		}
+		return stringExtent(String.valueOf(ch)).x;
 	}
 
 	@Override
 	protected boolean getAdvanced() {
-		System.err.println("WARN: Not implemented yet: " + new Throwable().getStackTrace()[0]);
-		return false;
+		if (isDisposed()) {
+			SWT.error(SWT.ERROR_GRAPHIC_DISPOSED);
+		}
+		return true;
 	}
 
 	@Override
@@ -1471,8 +1534,10 @@ public class SkijaGC extends GCHandle {
 
 	@Override
 	protected int getCharWidth(char ch) {
-		System.err.println("WARN: Not implemented yet: " + new Throwable().getStackTrace()[0]);
-		return 0;
+		if (isDisposed()) {
+			SWT.error(SWT.ERROR_GRAPHIC_DISPOSED);
+		}
+		return stringExtent(String.valueOf(ch)).x;
 	}
 
 	@Override
@@ -1482,8 +1547,10 @@ public class SkijaGC extends GCHandle {
 
 	@Override
 	GCData getGCData() {
-		System.err.println("WARN: Not implemented yet: " + new Throwable().getStackTrace()[0]);
-		return null;
+		if (isDisposed()) {
+			SWT.error(SWT.ERROR_GRAPHIC_DISPOSED);
+		}
+		return (innerGC != null && !innerGC.isDisposed()) ? innerGC.getGCData() : new GCData();
 	}
 
 	@Override
@@ -1536,14 +1603,12 @@ public class SkijaGC extends GCHandle {
 
 	@Override
 	int getStyle() {
-		System.err.println("WARN: Not implemented yet: " + new Throwable().getStackTrace()[0]);
-		return 0;
+		return (innerGC != null && !innerGC.isDisposed()) ? innerGC.getStyle() : SWT.LEFT_TO_RIGHT;
 	}
 
 	@Override
 	protected int getTextAntialias() {
-		System.err.println("WARN: Not implemented yet: " + new Throwable().getStackTrace()[0]);
-		return 0;
+		return textAntialias;
 	}
 
 	/**
@@ -1569,8 +1634,7 @@ public class SkijaGC extends GCHandle {
 
 	@Override
 	protected boolean getXORMode() {
-		System.err.println("WARN: Not implemented yet: " + new Throwable().getStackTrace()[0]);
-		return false;
+		return xorMode;
 	}
 
 	@Override
@@ -1630,7 +1694,17 @@ public class SkijaGC extends GCHandle {
 
 	@Override
 	protected void setClipping(Region region) {
-		System.err.println("WARN: Not implemented yet: " + new Throwable().getStackTrace()[0]);
+		if (isDisposed()) {
+			SWT.error(SWT.ERROR_GRAPHIC_DISPOSED);
+		}
+		if (region == null) {
+			setClipping((Rectangle) null);
+			return;
+		}
+		if (region.isDisposed()) {
+			SWT.error(SWT.ERROR_INVALID_ARGUMENT);
+		}
+		setClipping(region.getBounds());
 	}
 
 	@Override
@@ -1850,12 +1924,15 @@ public class SkijaGC extends GCHandle {
 
 	@Override
 	protected void setXORMode(boolean xor) {
-		System.err.println("WARN: Not implemented yet: " + new Throwable().getStackTrace()[0]);
+		this.xorMode = xor;
 	}
 
 	@Override
 	protected void setTextAntialias(int antialias) {
-		System.err.println("WARN: Not implemented yet: " + new Throwable().getStackTrace()[0]);
+		if (antialias != SWT.DEFAULT && antialias != SWT.OFF && antialias != SWT.ON) {
+			SWT.error(SWT.ERROR_INVALID_ARGUMENT);
+		}
+		this.textAntialias = antialias;
 	}
 
 	@Override

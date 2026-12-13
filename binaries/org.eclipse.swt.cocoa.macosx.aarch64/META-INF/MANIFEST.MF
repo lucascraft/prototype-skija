@@ -3,7 +3,7 @@ Fragment-Host: org.eclipse.swt;bundle-version="[3.128.0,4.0.0)"
 Bundle-Name: %fragmentName
 Bundle-Vendor: %providerName
 Bundle-SymbolicName: org.eclipse.swt.cocoa.macosx.aarch64; singleton:=true
-Bundle-Version: 3.130.0.qualifier
+Bundle-Version: 3.136.100.qualifier
 Bundle-ManifestVersion: 2
 Bundle-Localization: fragment
 Export-Package: 
@@ -19,6 +19,7 @@ Export-Package:
  org.eclipse.swt.opengl,
  org.eclipse.swt.printing,
  org.eclipse.swt.program,
+ org.eclipse.swt.theme,
  org.eclipse.swt.widgets,
  org.eclipse.swt.internal; x-friends:="org.eclipse.ui",
  org.eclipse.swt.internal.image; x-internal:=true,
@@ -28,4 +29,7 @@ SWT-WS: cocoa
 SWT-OS: macosx
 SWT-Arch: aarch64
 Automatic-Module-Name: org.eclipse.swt.cocoa.macosx.aarch64
-Bundle-ClassPath: .,lib/
+Bundle-ClassPath: .,
+ lib/types-0.1.1.jar,
+ lib/skija-macos-arm64-0.116.3.jar,
+ lib/skija-shared-0.116.3.jar

@@ -129,6 +129,18 @@ public FontData () {
  *
  * @see #toString
  */
+/**
+ * @since 3.131
+ */
+public FontData(FontData fontData) {
+	this(checkFontData(fontData));
+}
+
+private static String checkFontData(FontData fontData) {
+	if (fontData == null) SWT.error(SWT.ERROR_NULL_ARGUMENT);
+	return fontData.toString();
+}
+
 public FontData(String string) {
 	if (string == null) SWT.error(SWT.ERROR_NULL_ARGUMENT);
 	int start = 0;

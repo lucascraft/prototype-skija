@@ -66,8 +66,11 @@ public final class TextLayout extends Resource {
 	private int selectionEnd;
 	private Color selectionForeground;
 	private Color selectionBackground;
+	private int cachedDefaultFgArgb = 0xFF000000;
+	private boolean hasCachedDefaultFg = false;
 	private int textDirection;
 	private Font swtFont;
+	private Font effectiveSwtFont;
 	private io.github.humbleui.skija.Font skijaFont;
 
 	int nativeZoom = DPIUtil.getNativeDeviceZoom();
@@ -122,28 +125,13 @@ public final class TextLayout extends Resource {
 
 	@Override
 	void init() {
-
 		synchronized (textLayouts) {
-			if (surface == null) {
-				Rectangle b = device.getBounds();
-
-				surface = Surface.makeRaster(
-						ImageInfo.makeN32Premul(b.width, b.height), 0,
-						new SurfaceProps(PixelGeometry.RGB_H));
-
-				// DPI Analysis
-				Point dpi = device.getDPI();
-
-			}
-
-			setFont(device.getSystemFont());
-
+			this.swtFont = null;
+			this.effectiveSwtFont = device.getSystemFont();
+			this.skijaFont = SkijaGC.convertToSkijaFont(this.effectiveSwtFont);
 			textLayouts.add(this);
-
 		}
-
 		super.init();
-
 	}
 
 	void checkLayout() {
@@ -189,29 +177,38 @@ public final class TextLayout extends Resource {
 	void computeRuns(GC gc, int selectionStart, int selectionEnd,
 			Color selectionForeground, Color selectionBackground, int flags) {
 
+		Font targetSwtFont = this.swtFont;
+		if (targetSwtFont == null || targetSwtFont.isDisposed()) {
+			if (gc != null && !gc.isDisposed() && gc.getFont() != null && !gc.getFont().isDisposed()) {
+				targetSwtFont = gc.getFont();
+			} else {
+				targetSwtFont = device.getSystemFont();
+			}
+		}
+		if (!Objects.equals(this.effectiveSwtFont, targetSwtFont) || this.skijaFont == null || this.skijaFont.isClosed()) {
+			this.effectiveSwtFont = targetSwtFont;
+			this.skijaFont = SkijaGC.convertToSkijaFont(targetSwtFont);
+			freeRuns();
+		}
+
 		if (selectionEnd < selectionStart) {
 			selectionEnd = selectionStart;
 		}
 
-		// --------------------------------------------------------------------------------------------
-		// In Skija there are the following methods in Paragraph:
-		//
-		// void updateTextAlign(Alignment alignment); void updateFontSize(int
-		// from, int
-		// to, float size); void updateForegroundPaint(int from, int to, Paint
-		// paint);
-		// void updateBackgroundPaint(int from, int to, Paint paint);
-		//
-		// These can be used for selections. In order to increase the
-		// performance.
-		//
-		// But is seems this feature is not yet fully supported in skia or
-		// skija. This
-		// must be further checked.
-		//
-		// ---------------------------------------------------------------------------------------------
+		int targetDefaultFgArgb = this.hasCachedDefaultFg
+				? this.cachedDefaultFgArgb
+				: SkijaGC.convertSWTColorToSkijaColor(device.getSystemColor(SWT.COLOR_LIST_FOREGROUND));
+		if (gc != null && !gc.isDisposed()) {
+			Color gcFg = gc.getForeground();
+			if (gcFg != null && !gcFg.isDisposed()) {
+				targetDefaultFgArgb = SkijaGC.convertSWTColorToSkijaColor(gcFg);
+			}
+		}
 
-		if (paragraph != null && this.selectionStart == selectionStart
+		if (paragraph != null
+				&& this.hasCachedDefaultFg
+				&& this.cachedDefaultFgArgb == targetDefaultFgArgb
+				&& this.selectionStart == selectionStart
 				&& this.selectionEnd == selectionEnd
 				&& Objects.equals(this.selectionForeground, selectionForeground)
 				&& Objects.equals(this.selectionBackground,
@@ -219,35 +216,30 @@ public final class TextLayout extends Resource {
 			return;
 
 		freeRuns();
-		Canvas canvas = surface.getCanvas();
-		canvas.clear(0x00000000);
 
 		paragraph = createParagraph(selectionStart, selectionEnd,
-				selectionForeground, selectionBackground);
+				selectionForeground, selectionBackground, targetDefaultFgArgb);
 
+		this.cachedDefaultFgArgb = targetDefaultFgArgb;
+		this.hasCachedDefaultFg = true;
 		this.selectionStart = selectionStart;
 		this.selectionEnd = selectionEnd;
 		this.selectionForeground = selectionForeground;
 		this.selectionBackground = selectionBackground;
 
-		int lineWidth = getWidth();
+		int logicalWrapWidth = getWidth();
+		float layoutWidthPx = logicalWrapWidth < 1
+				? Float.MAX_VALUE
+				: DPIUtil.autoScaleUp(logicalWrapWidth) + 1;
 
-		if (lineWidth < 1) {
-			lineWidth = Integer.MAX_VALUE;
-		} else {
-			lineWidth += 1;
-		}
-
-		paragraph.layout(lineWidth);
-		paragraph.paint(surface.getCanvas(), 0, 0);
-
+		paragraph.layout(layoutWidthPx);
 
 		LineMetrics[] lineMetrics = paragraph.getLineMetrics();
 		{
 			// for the case of an empty string, we have to improvise a rectangle
 			// with the right height.
-			if (!"".equals(text)) {
-				int count = (int) paragraph.getLineNumber();
+			if (!"".equals(text) && lineMetrics != null && lineMetrics.length > 0) {
+				int count = Math.min((int) paragraph.getLineNumber(), lineMetrics.length);
 				lineOffsets = new int[count + 1];
 				lineOffsets[0] = 0;
 				lineBounds = new Rectangle[count];
@@ -257,19 +249,16 @@ public final class TextLayout extends Resource {
 				for (int k = 0; k < count; k++) {
 					var m = lineMetrics[k];
 
-					m.getLeft();
-					m.getRight();
-					m.getHeight();
-					m.getWidth();
-
 					lineOffsets[k + 1] = (int) m.getEndIncludingNewline();
 
 					if (k != 0) {
 						starty += lineBounds[k - 1].height;
 					}
 
-					lineBounds[k] = new Rectangle(startx, starty,
-							(int) m.getWidth(), (int) (m.getAscent() + m.getDescent() + lineSpacingInPoints));
+					int lineW = (int) Math.ceil(DPIUtil.autoScaleDown((float) m.getWidth()));
+					int lineH = (int) Math.ceil(DPIUtil.autoScaleDown((float) (m.getAscent() + m.getDescent())))
+							+ lineSpacingInPoints;
+					lineBounds[k] = new Rectangle(startx, starty, lineW, Math.max(1, lineH));
 				}
 			} else {
 
@@ -281,23 +270,12 @@ public final class TextLayout extends Resource {
 			}
 		}
 
-		Rectangle b = getBounds();
-
-		io.github.humbleui.skija.Image im = surface
-				.makeImageSnapshot(new IRect(0, 0, b.width, b.height));
-
-		if (im == null) {
-			imageBytes = null;
-			return;
-		}
-
-		imageBytes = EncoderPNG.encode(im).getBytes();
-
 	}
 
 	private int getLineHeight() {
 		var fm = skijaFont.getMetrics();
-		return (int) (Math.abs(fm.getAscent()) + Math.abs(fm.getDescent()) + fm.getLeading());
+		float pxHeight = Math.abs(fm.getAscent()) + Math.abs(fm.getDescent()) + fm.getLeading();
+		return Math.max(1, (int) Math.ceil(DPIUtil.autoScaleDown(pxHeight)));
 	}
 
 	@Override
@@ -312,7 +290,7 @@ public final class TextLayout extends Resource {
 		synchronized (textLayouts) {
 			textLayouts.remove(this);
 
-			if (textLayouts.isEmpty()) {
+			if (textLayouts.isEmpty() && surface != null) {
 				surface.close();
 				surface = null;
 			}
@@ -326,10 +304,10 @@ public final class TextLayout extends Resource {
 			paragraph = null;
 		}
 
-		if (skijaFont != null) {
-			skijaFont.close();
-			skijaFont = null;
-		}
+		// Do NOT close skijaFont: it is shared via SkijaGC.FONT_CACHE
+		skijaFont = null;
+		effectiveSwtFont = null;
+		swtFont = null;
 
 		super.destroy();
 
@@ -458,28 +436,62 @@ public final class TextLayout extends Resource {
 		if (selectionBackground != null && selectionBackground.isDisposed())
 			SWT.error(SWT.ERROR_INVALID_ARGUMENT);
 
-		setFont(gc.getFont());
-
 		y += getVerticalIndent();
-
-		if (!gc.getFont().equals(getFont())) {
-			setFont(gc.getFont());
-			freeRuns();
-		}
 
 		computeRuns(gc, selectionStart, selectionEnd, selectionForeground,
 				selectionBackground, flags);
 		int length = translateOffset(text.length());
-		if (length == 0 && flags == 0)
+		if (paragraph == null || (length == 0 && flags == 0))
 			return;
 
-		if (imageBytes != null) {
-			org.eclipse.swt.graphics.Image transferImage = new org.eclipse.swt.graphics.Image(
-					gc.getDevice(), new ByteArrayInputStream(imageBytes));
+		boolean hasSelection = selectionStart >= 0 && selectionEnd >= selectionStart && length > 0;
+		if ((flags & (SWT.FULL_SELECTION | SWT.DELIMITER_SELECTION)) != 0
+				&& (hasSelection || (flags & SWT.LAST_LINE_SELECTION) != 0)) {
+			Color selBg = selectionBackground != null
+					? selectionBackground
+					: device.getSystemColor(SWT.COLOR_LIST_SELECTION);
+			Rectangle lastLine = (lineBounds != null && lineBounds.length > 0)
+					? lineBounds[lineBounds.length - 1]
+					: new Rectangle(0, 0, 0, getLineHeight());
+			int selX = x + lastLine.x + lastLine.width;
+			int selY = y + lastLine.y;
+			int selW = ((flags & SWT.FULL_SELECTION) != 0) ? 0x7fff : Math.max(4, lastLine.height / 3);
+			Color prevBg = gc.getBackground();
+			gc.setBackground(selBg);
+			gc.fillRectangle(selX, selY, selW, lastLine.height);
+			gc.setBackground(prevBg);
+		}
 
-			gc.drawImage(transferImage, x, y);
+		if (length == 0) {
+			return;
+		}
 
-			transferImage.dispose();
+		if (gc.innerGC instanceof SkijaGC skijaGC) {
+			skijaGC.drawParagraph(paragraph, x, y);
+			return;
+		}
+
+		Rectangle b = getBounds();
+		if (b.width <= 0 || b.height <= 0) {
+			return;
+		}
+		// Add 2px logical margin so italic overhangs and descenders/underlines never clip
+		int logicalW = b.width + 2;
+		int logicalH = b.height + 2;
+		int pxW = Math.max(1, DPIUtil.autoScaleUp(logicalW));
+		int pxH = Math.max(1, DPIUtil.autoScaleUp(logicalH));
+		try (Surface localSurface = Surface.makeRaster(
+				ImageInfo.makeN32Premul(pxW, pxH), 0,
+				new SurfaceProps(PixelGeometry.RGB_H))) {
+			localSurface.getCanvas().clear(0x00000000);
+			paragraph.paint(localSurface.getCanvas(), 0, 0);
+			try (io.github.humbleui.skija.Image snap = localSurface.makeImageSnapshot()) {
+				ImageData imgData = SkijaGC.convertToSkijaImageData(snap);
+				org.eclipse.swt.graphics.Image transferImage = new org.eclipse.swt.graphics.Image(
+						gc.getDevice(), imgData);
+				gc.drawImage(transferImage, 0, 0, pxW, pxH, x, y, logicalW, logicalH);
+				transferImage.dispose();
+			}
 		}
 
 	}
@@ -825,25 +837,37 @@ public final class TextLayout extends Resource {
 	// }
 	// }
 
+	private static String[] resolveFontFamilies(String primaryFamily) {
+		if (primaryFamily == null || primaryFamily.isBlank()) {
+			return new String[] { ".AppleSystemUIFont", "Helvetica Neue", "Arial", "sans-serif" };
+		}
+		if (".AppleSystemUIFont".equals(primaryFamily)) {
+			return new String[] { primaryFamily, "System Font", "Helvetica Neue", "Helvetica", "sans-serif" };
+		}
+		return new String[] { primaryFamily, ".AppleSystemUIFont", "Helvetica Neue", "Arial", "sans-serif" };
+	}
+
 	private synchronized Paragraph createParagraph(int selectionStart,
 			int selectionEnd, Color selectionForeground,
-			Color selectionBackground) {
+			Color selectionBackground, int defaultFgArgb) {
 
 		Paragraph paragraph = null;
 
-		// placeholder for tab
-		var tabPlaceholder = new PlaceholderStyle(40, // Width
-				getLineHeight(), // Height
-				PlaceholderAlignment.MIDDLE, BaselineMode.ALPHABETIC, 0); // Offset
+		// Placeholder for tab: use configured StyledText tab stop width and 1px height above baseline
+		// so indented lines with tabs never inflate line ascent/descent!
+		int logicalTabWidth = (this.tabs != null && this.tabs.length > 0 && this.tabs[0] > 0) ? this.tabs[0] : 32;
+		var tabPlaceholder = new PlaceholderStyle(DPIUtil.autoScaleUp(logicalTabWidth),
+				1f,
+				PlaceholderAlignment.ABOVE_BASELINE, BaselineMode.ALPHABETIC, 0);
 
 		if (selectionForeground == null)
 			selectionForeground = device
-					.getSystemColor(SWT.COLOR_LIST_FOREGROUND);
+					.getSystemColor(SWT.COLOR_LIST_SELECTION_TEXT);
 		if (selectionBackground == null)
 			selectionBackground = device
-					.getSystemColor(SWT.COLOR_LIST_BACKGROUND);
+					.getSystemColor(SWT.COLOR_LIST_SELECTION);
 
-		boolean hasSelection = selectionStart != -1 || selectionEnd != -1;
+		boolean hasSelection = selectionStart >= 0 && selectionEnd >= selectionStart;
 
 		ParagraphStyle style = new ParagraphStyle();
 		style.setAlignment(Alignment.LEFT);
@@ -853,40 +877,26 @@ public final class TextLayout extends Resource {
 		FontCollection fc = new FontCollection();
 		fc.setDefaultFontManager(fontMgr);
 
-		String fontFamily = skijaFont.getTypeface().getFamilyName();
+		Font baseSwtFont = (this.effectiveSwtFont != null && !this.effectiveSwtFont.isDisposed())
+				? this.effectiveSwtFont
+				: device.getSystemFont();
+		FontData baseFd = baseSwtFont.getFontData()[0];
+		FontStyle baseFontStyle = SkijaGC.toSkijaFontStyle(baseFd.getStyle());
+		String typefaceFamily = (skijaFont.getTypeface() != null) ? skijaFont.getTypeface().getFamilyName() : null;
+		String fontFamily = (typefaceFamily != null && !typefaceFamily.isBlank()) ? typefaceFamily : baseFd.getName();
+		String[] fontFamilies = resolveFontFamilies(fontFamily);
+
+		int selFgArgb = SkijaGC.convertSWTColorToSkijaColor(selectionForeground);
+		int selBgArgb = SkijaGC.convertSWTColorToSkijaColor(selectionBackground);
 
 		io.github.humbleui.skija.paragraph.TextStyle normal = new io.github.humbleui.skija.paragraph.TextStyle()
-				.setFontStyle(skijaFont.getTypeface().getFontStyle())
+				.setFontStyle(baseFontStyle)
 				.setFontSize(skijaFont.getSize())
-				.setFontFamilies(new String[] { fontFamily })
-				.setColor(0xFF000000);
-
-		io.github.humbleui.skija.paragraph.TextStyle selectionStyle = new io.github.humbleui.skija.paragraph.TextStyle()
-				.setFontStyle(skijaFont.getTypeface().getFontStyle())
-				.setFontSize(skijaFont.getSize())
-				.setFontFamilies(new String[] { fontFamily })
-				.setForeground(new Paint().setColor(SkijaGC
-						.convertSWTColorToSkijaColor(selectionForeground)))
-				.setBackground(new Paint().setColor(SkijaGC
-						.convertSWTColorToSkijaColor(selectionBackground)));
-
-		// io.github.humbleui.skija.paragraph.TextStyle selectionStyle = new
-		// io.github.humbleui.skija.paragraph.TextStyle()
-		// .setFontSize(getFontSize())
-		// .setFontFamilies(new String[]{fd.getName()})
-		// .setColor(0xFFFF0000);
-
-		int offset = 0;
-
-		Canvas canvas = surface.getCanvas();
-		canvas.clear(0x00000000);
+				.setFontFamilies(fontFamilies)
+				.setForeground(new Paint().setColor(defaultFgArgb));
 
 		try (ParagraphBuilder paragraphBuilder = new ParagraphBuilder(style,
 				fc)) {
-
-			// paragraphBuilder.addPlaceholder(new
-			// PlaceholderStyle(selectionStart,
-			// selectionEnd, null, null, offset));
 
 			// classical spaces ' ' will be ignored in the paragraph, this means
 			// '\u00A0' is necessary.
@@ -911,63 +921,37 @@ public final class TextLayout extends Resource {
 					continue;
 
 				String s = str.substring(si.start, nextStyleStart);
-				if (s != "") {
-					if (hasSelection) {
+				if (!s.isEmpty()) {
+					if (hasSelection && selectionStart < nextStyleStart && selectionEnd >= si.start) {
+						int selFrom = Math.max(si.start, selectionStart);
+						int selToExclusive = Math.min(nextStyleStart, selectionEnd + 1);
 
-						var ts = convertToTextStyle(si, fontFamily);
+						var ts = convertToTextStyle(si, fontFamily, baseFontStyle, defaultFgArgb, null);
+						var selTs = convertToTextStyle(si, fontFamily, baseFontStyle, selFgArgb, Integer.valueOf(selBgArgb));
 
-						for (int i = si.start; i < nextStyleStart; i++) {
-
-							if (selectionStart <= i && i <= selectionEnd) {
-
-								paragraphBuilder.pushStyle(selectionStyle);
-
-								addText(paragraphBuilder, tabPlaceholder,
-										str.substring(i,
-												Math.min(nextStyleStart,
-														selectionEnd + 1)));
-
-								paragraphBuilder.popStyle();
-								i = Math.min(nextStyleStart, selectionEnd + 1)
-										- 1;
-
-							} else {
-								if (i > selectionStart) {
-									paragraphBuilder.pushStyle(ts);
-
-									addText(paragraphBuilder, tabPlaceholder,
-											str.substring(i, nextStyleStart));
-
-									paragraphBuilder.popStyle();
-									i = nextStyleStart - 1;
-								} else {
-									paragraphBuilder.pushStyle(ts);
-
-									addText(paragraphBuilder, tabPlaceholder,
-											str.substring(i,
-													Math.min(nextStyleStart,
-															selectionStart)));
-
-									paragraphBuilder.popStyle();
-									i = Math.min(nextStyleStart, selectionStart)
-											- 1;
-								}
-
-							}
-
+						if (si.start < selFrom) {
+							paragraphBuilder.pushStyle(ts);
+							addText(paragraphBuilder, tabPlaceholder, str.substring(si.start, selFrom));
+							paragraphBuilder.popStyle();
+						}
+						if (selFrom < selToExclusive) {
+							paragraphBuilder.pushStyle(selTs);
+							addText(paragraphBuilder, tabPlaceholder, str.substring(selFrom, selToExclusive));
+							paragraphBuilder.popStyle();
+						}
+						if (selToExclusive < nextStyleStart) {
+							paragraphBuilder.pushStyle(ts);
+							addText(paragraphBuilder, tabPlaceholder, str.substring(selToExclusive, nextStyleStart));
+							paragraphBuilder.popStyle();
 						}
 
+						selTs.close();
 						ts.close();
-
 					} else {
-
-						var ts = convertToTextStyle(si, fontFamily);
+						var ts = convertToTextStyle(si, fontFamily, baseFontStyle, defaultFgArgb, null);
 						paragraphBuilder.pushStyle(ts);
-
 						addText(paragraphBuilder, tabPlaceholder, s);
-
 						paragraphBuilder.popStyle();
-
 						ts.close();
 					}
 				}
@@ -988,7 +972,6 @@ public final class TextLayout extends Resource {
 			e.printStackTrace();
 		}
 
-		selectionStyle.close();
 		normal.close();
 
 		return paragraph;
@@ -1016,72 +999,77 @@ public final class TextLayout extends Resource {
 	}
 
 	private io.github.humbleui.skija.paragraph.TextStyle convertToTextStyle(
-			StyleItem si, String fontFamily) {
+			StyleItem si, String fontFamily, FontStyle defaultFs, int defaultFgArgb, Integer selectionBgOverrideArgb) {
 
 		TextStyle ts = si.style;
 
-		// int foreground = SkijaGC.convertSWTColorToSkijaColor(ts.foreground);
-		// int background = SkijaGC.convertSWTColorToSkijaColor(ts.background);
-
 		if (ts == null) {
-
-			int foreground = SkijaGC.convertSWTColorToSkijaColor(
-					device.getSystemColor(SWT.COLOR_BLACK));
-
-			Paint foreP = new Paint().setColor(foreground);
-
-			return new io.github.humbleui.skija.paragraph.TextStyle()
+			Paint foreP = new Paint().setColor(defaultFgArgb);
+			io.github.humbleui.skija.paragraph.TextStyle baseTs = new io.github.humbleui.skija.paragraph.TextStyle()
+					.setFontStyle(defaultFs)
 					.setFontSize(getFontSize())
-					.setFontFamilies(new String[] { fontFamily })
+					.setFontFamilies(resolveFontFamilies(fontFamily))
 					.setForeground(foreP);
-
+			if (selectionBgOverrideArgb != null) {
+				baseTs.setBackground(new Paint().setColor(selectionBgOverrideArgb.intValue()));
+			}
+			return baseTs;
 		}
 
-		int foreground = SkijaGC
-				.convertSWTColorToSkijaColor(ts.foreground != null
-						? ts.foreground
-						: device.getSystemColor(SWT.COLOR_BLACK));
+		int foreground = (selectionBgOverrideArgb != null)
+				? defaultFgArgb
+				: ((ts.foreground != null && !ts.foreground.isDisposed())
+						? SkijaGC.convertSWTColorToSkijaColor(ts.foreground)
+						: defaultFgArgb);
 		Paint foreP = new Paint().setColor(foreground);
 
 		Paint backP = null;
-
-		if (ts.background != null) {
+		if (selectionBgOverrideArgb != null) {
+			backP = new Paint().setColor(selectionBgOverrideArgb.intValue());
+		} else if (ts.background != null && !ts.background.isDisposed()) {
 			int background = SkijaGC.convertSWTColorToSkijaColor(ts.background);
 			backP = new Paint().setColor(background);
-
 		}
 
 		float fontSize = getFontSize();
-
-		FontStyle fs = FontStyle.NORMAL;
-		if (ts.font != null && ts.font.getFontData() != null
+		FontStyle fs = defaultFs;
+		String targetFamily = fontFamily;
+		if (ts.font != null && !ts.font.isDisposed() && ts.font.getFontData() != null
 				&& ts.font.getFontData().length >= 1) {
-			try (var skijaFont = SkijaGC.convertToSkijaFont(ts.font)) {
-				fs = skijaFont.getTypeface().getFontStyle();
-				fontSize = skijaFont.getSize();
-			}
+			FontData fd = ts.font.getFontData()[0];
+			fs = SkijaGC.toSkijaFontStyle(fd.getStyle());
+			// Do NOT close cached Font from SkijaGC.convertToSkijaFont!
+			var cachedSkijaFont = SkijaGC.convertToSkijaFont(ts.font);
+			fontSize = cachedSkijaFont.getSize();
+			String tfName = (cachedSkijaFont.getTypeface() != null)
+					? cachedSkijaFont.getTypeface().getFamilyName()
+					: null;
+			targetFamily = (tfName != null && !tfName.isBlank()) ? tfName : fd.getName();
 		}
 
-		// boolean underline = ts.underline;
-		// boolean underline = ts.underline;
-		// boolean overline = false;
-		// boolean strikethrough = ts.strikeout;
-		//
-		// // TODO can we use multiple decoratoins at one TextStyle??
-		// Color underlineCol = ts.underlineColor;
-		// // Color underlineCol = getDevice().getSystemColor(SWT.COLOR_RED);
-		// Color strikethroughCol = ts.strikeoutColor;
-		//
-		// DecorationStyle ds = new DecorationStyle(underline, overline,
-		// strikethrough, false,
-		// SkijaGC.convertSWTColorToSkijaColor(underlineCol),
-		// DecorationLineStyle.SOLID, 1);
-
 		io.github.humbleui.skija.paragraph.TextStyle textSty = new io.github.humbleui.skija.paragraph.TextStyle()
-				.setFontStyle(fs).setFontSize(fontSize)
-				.setFontFamilies(new String[] { fontFamily })
-				.setForeground(foreP) //
+				.setFontStyle(fs)
+				.setFontSize(fontSize)
+				.setFontFamilies(resolveFontFamilies(targetFamily))
+				.setForeground(foreP)
 				.setBackground(backP);
+
+		if (ts.underline || ts.strikeout) {
+			Color decoColor = ts.underline && ts.underlineColor != null && !ts.underlineColor.isDisposed()
+					? ts.underlineColor
+					: (ts.strikeout && ts.strikeoutColor != null && !ts.strikeoutColor.isDisposed()
+							? ts.strikeoutColor
+							: null);
+			int decoArgb = decoColor != null ? SkijaGC.convertSWTColorToSkijaColor(decoColor) : foreground;
+			DecorationLineStyle lineStyle = switch (ts.underlineStyle) {
+				case SWT.UNDERLINE_DOUBLE -> DecorationLineStyle.DOUBLE;
+				case SWT.UNDERLINE_ERROR -> DecorationLineStyle.DOTTED;
+				case SWT.UNDERLINE_SQUIGGLE -> DecorationLineStyle.WAVY;
+				default -> DecorationLineStyle.SOLID;
+			};
+			textSty.setDecorationStyle(new DecorationStyle(
+					ts.underline, false, ts.strikeout, false, decoArgb, lineStyle, 1.0f));
+		}
 
 		return textSty;
 
@@ -1092,11 +1080,13 @@ public final class TextLayout extends Resource {
 		lineOffsets = null;
 
 		if (paragraph != null) {
-			if (paragraph != null && !paragraph.isClosed())
+			if (!paragraph.isClosed())
 				paragraph.close();
 
 			paragraph = null;
 		}
+
+		hasCachedDefaultFg = false;
 
 		selectionStart = -1;
 		selectionEnd = -1;
@@ -1602,33 +1592,39 @@ public final class TextLayout extends Resource {
 			@Override
 			public int getLeading() {
 				return lineMetrics != null
-						? (int) (lineMetrics.getHeight() - lineMetrics.getDescent() - lineMetrics.getAscent())
+						? DPIUtil.autoScaleDownToInt((float) (lineMetrics.getHeight() - lineMetrics.getDescent() - lineMetrics.getAscent()))
 						: getHeight() - getAscent() - getDescent();
 			}
 
 			@Override
 			public int getHeight() {
-				return lineMetrics != null ? (int) lineMetrics.getHeight() : TextLayout.this.getLineHeight();
+				return lineMetrics != null
+						? DPIUtil.autoScaleDownToInt((float) lineMetrics.getHeight())
+						: TextLayout.this.getLineHeight();
 			}
 
 			@Override
 			public int getDescent() {
-				return lineMetrics != null ? (int) lineMetrics.getDescent() : TextLayout.this.getDescent();
+				return lineMetrics != null
+						? DPIUtil.autoScaleDownToInt((float) lineMetrics.getDescent())
+						: TextLayout.this.getDescent();
 			}
 
 			@Override
 			public double getAverageCharacterWidth() {
-				return skijaFont.getMetrics().getAvgCharWidth();
+				return DPIUtil.autoScaleDown(skijaFont.getMetrics().getAvgCharWidth());
 			}
 
 			@Override
 			public int getAverageCharWidth() {
-				return (int) skijaFont.getMetrics().getAvgCharWidth();
+				return DPIUtil.autoScaleDownToInt(skijaFont.getMetrics().getAvgCharWidth());
 			}
 
 			@Override
 			public int getAscent() {
-				return lineMetrics != null ? (int) lineMetrics.getAscent() : TextLayout.this.getAscent();
+				return lineMetrics != null
+						? DPIUtil.autoScaleDownToInt((float) lineMetrics.getAscent())
+						: TextLayout.this.getAscent();
 			}
 		};
 		return fontMetrics;
@@ -1682,22 +1678,21 @@ public final class TextLayout extends Resource {
 			SWT.error(SWT.ERROR_INVALID_RANGE);
 		}
 
-		if (offset < 0) {
-			offset = 0;
+		if (offset <= 0 || length == 0) {
+			return new Point(0, 0);
 		}
 
-		if (offset == text.length()) {
+		if (offset == length) {
 			TextBox[] tbs = paragraph.getRectsForRange(offset - 1, offset,
 					RectHeightMode.TIGHT, RectWidthMode.TIGHT);
-
-			if (offset == 0) {
+			if (tbs == null || tbs.length == 0) {
 				return new Point(0, 0);
 			}
 
 			TextBox tb = tbs[0];
 
-			int x = (int) tb.getRect().getRight();
-			int y = (int) tb.getRect().getTop();
+			int x = DPIUtil.autoScaleDownToInt(tb.getRect().getRight());
+			int y = DPIUtil.autoScaleDownToInt(tb.getRect().getTop());
 
 			return new Point(x, y);
 
@@ -1706,19 +1701,18 @@ public final class TextLayout extends Resource {
 		TextBox[] tbs = paragraph.getRectsForRange(offset, offset + 1,
 				RectHeightMode.TIGHT, RectWidthMode.TIGHT);
 
-		if (tbs == null || tbs.length != 1)
-			throw new IllegalStateException("Unexpected. getLocation( " + offset
-					+ " " + trailing + "  " + Arrays.toString(tbs));
+		if (tbs == null || tbs.length == 0)
+			return new Point(0, 0);
 
 		TextBox tb = tbs[0];
 
-		int x = 0;
+		int x;
 		if (trailing)
-			x = (int) tb.getRect().getRight();
+			x = DPIUtil.autoScaleDownToInt(tb.getRect().getRight());
 		else {
-			x = (int) tb.getRect().getLeft();
+			x = DPIUtil.autoScaleDownToInt(tb.getRect().getLeft());
 		}
-		int y = (int) tb.getRect().getTop();
+		int y = DPIUtil.autoScaleDownToInt(tb.getRect().getTop());
 
 		return new Point(x, y);
 
@@ -1946,15 +1940,15 @@ public final class TextLayout extends Resource {
 		int position = 0;
 
 		PositionWithAffinity affinity = paragraph
-				.getGlyphPositionAtCoordinate((float) x, (float) y);
+				.getGlyphPositionAtCoordinate(DPIUtil.autoScaleUp((float) x), DPIUtil.autoScaleUp((float) y));
 
 		if (affinity.getAffinity() == Affinity.UPSTREAM) {
 
-			position = affinity.getPosition() - 1;
+			position = Math.max(0, affinity.getPosition() - 1);
 			if (trailing != null)
 				trailing[0] = 1;
 		} else
-			position = affinity.getPosition();
+			position = Math.max(0, Math.min(length, affinity.getPosition()));
 
 		return position;
 
@@ -2644,18 +2638,15 @@ public final class TextLayout extends Resource {
 
 	public void setFont(Font font) {
 		checkLayout();
-
+		if (font != null && font.isDisposed())
+			SWT.error(SWT.ERROR_INVALID_ARGUMENT);
 		if (Objects.equals(this.swtFont, font))
 			return;
 
 		this.swtFont = font;
-		if (swtFont == null) {
-			swtFont = device.getSystemFont();
-		}
-		if (skijaFont != null) {
-			skijaFont.close();
-		}
-		this.skijaFont = SkijaGC.createSkijaFont(getFont().getFontData()[0]);
+		this.effectiveSwtFont = (font != null) ? font : device.getSystemFont();
+		// Do NOT close skijaFont: it is shared via SkijaGC.FONT_CACHE
+		this.skijaFont = SkijaGC.convertToSkijaFont(this.effectiveSwtFont);
 
 		freeRuns();
 	}

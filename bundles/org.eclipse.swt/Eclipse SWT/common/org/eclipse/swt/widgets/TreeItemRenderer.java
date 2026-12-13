@@ -44,20 +44,58 @@ public class TreeItemRenderer {
 
 		Color bgBefore = gc.getBackground();
 		Tree parent = getParent();
-		final boolean paintItemEvent = parent.hooks(SWT.PaintItem);
+		final boolean hasMeasure = parent.hooks(SWT.MeasureItem) || parent.filters(SWT.MeasureItem);
+		final boolean hasErase = parent.hooks(SWT.EraseItem) || parent.filters(SWT.EraseItem);
+		final boolean hasPaint = parent.hooks(SWT.PaintItem) || parent.filters(SWT.PaintItem);
+		final boolean ownerDraw = hasMeasure || hasErase || hasPaint;
+
+		var theme = parent.getDisplay().getActiveTheme();
+		Color selBg = theme != null
+				? theme.getColor(parent.isFocusControl()
+						? org.eclipse.swt.theme.SwtThemeConfiguration.TOKEN_TABLE_SELECTION_BACKGROUND
+						: org.eclipse.swt.theme.SwtThemeConfiguration.TOKEN_TABLE_SELECTION_UNFOCUSED_BACKGROUND)
+				: Table.SELECTION_COLOR;
+		Color hoverBg = theme != null
+				? theme.getColor(org.eclipse.swt.theme.SwtThemeConfiguration.TOKEN_TABLE_HOVER_BACKGROUND)
+				: getParent().getDisplay().getSystemColor(SWT.COLOR_WIDGET_LIGHT_SHADOW);
+
+		int selArc = theme != null ? theme.getEffectiveSelectionArc() : 0;
 
 		if (parent.selectedTreeItems.contains(item)) {
 			this.selected = true;
-
-			gc.setBackground(Table.SELECTION_COLOR);
-			gc.fillRectangle(b);
+			gc.setBackground(selBg);
+			if (selArc > 0) {
+				gc.fillRoundRectangle(b.x, b.y, b.width, b.height, selArc, selArc);
+			} else {
+				gc.fillRectangle(b);
+			}
+			if (theme != null && theme.hasSelectionLeftStripe()) {
+				gc.setBackground(theme.getColor(org.eclipse.swt.theme.SwtThemeConfiguration.TOKEN_ACCENT));
+				gc.fillRectangle(b.x, b.y + 1, 3, Math.max(2, b.height - 2));
+				gc.setBackground(selBg);
+			}
 			if (parent.isFocusControl()) {
-				gc.drawFocus(b.x, b.y, b.width - 1, b.height - 1);
+				if (theme != null) {
+					Color prevFg = gc.getForeground();
+					gc.setForeground(theme.getColor(org.eclipse.swt.theme.SwtThemeConfiguration.TOKEN_ACCENT));
+					if (selArc > 0) {
+						gc.drawRoundRectangle(b.x, b.y, b.width - 1, b.height - 1, selArc, selArc);
+					} else {
+						gc.drawRectangle(b.x, b.y, b.width - 1, b.height - 1);
+					}
+					gc.setForeground(prevFg);
+				} else {
+					gc.drawFocus(b.x, b.y, b.width - 1, b.height - 1);
+				}
 			}
 		} else if (getParent().mouseHoverElement == item) {
 			this.hovered = true;
-			gc.setBackground(getParent().getDisplay().getSystemColor(SWT.COLOR_YELLOW));
-			gc.fillRectangle(b);
+			gc.setBackground(hoverBg);
+			if (selArc > 0) {
+				gc.fillRoundRectangle(b.x, b.y, b.width, b.height, selArc, selArc);
+			} else {
+				gc.fillRectangle(b);
+			}
 		} else {
 			this.selected = false;
 			this.hovered = false;
@@ -67,10 +105,10 @@ public class TreeItemRenderer {
 
 		if (parent.columnsExist()) {
 			for (int i = 0; i < parent.getColumnCount(); i++) {
-				drawItemCell(gc, i, paintItemEvent);
+				drawItemCell(gc, i, ownerDraw, hasMeasure, hasErase, hasPaint);
 			}
 		} else {
-			drawItem(gc, paintItemEvent);
+			drawItem(gc, ownerDraw, hasMeasure, hasErase, hasPaint);
 		}
 
 		gc.setBackground(bgBefore);
@@ -125,7 +163,37 @@ public class TreeItemRenderer {
 	}
 
 	private void drawArrow(GC gc, Rectangle arrowBounds2, int style) {
-		gc.setBackground(item.getDisplay().getSystemColor(SWT.COLOR_DARK_GRAY));
+		var theme = item.getDisplay().getActiveTheme();
+		boolean useSelArrowFg = this.selected && theme != null
+				&& (item.getParent().isFocusControl() || theme.isDark() || theme.isHighContrast());
+		Color arrowColor = theme != null
+				? theme.getColor(useSelArrowFg
+						? org.eclipse.swt.theme.SwtThemeConfiguration.TOKEN_TABLE_SELECTION_FOREGROUND
+						: org.eclipse.swt.theme.SwtThemeConfiguration.TOKEN_TREE_ARROW)
+				: item.getDisplay().getSystemColor(SWT.COLOR_DARK_GRAY);
+
+		int cx = arrowBounds2.x + arrowBounds2.width / 2;
+		int cy = arrowBounds2.y + arrowBounds2.height / 2;
+
+		if (theme != null) {
+			// Crisp IDE vector chevron ('>' collapsed, 'v' expanded)
+			Color prevFg = gc.getForeground();
+			int prevLw = gc.getLineWidth();
+			gc.setForeground(arrowColor);
+			gc.setLineWidth(2);
+			gc.setLineCap(SWT.CAP_ROUND);
+			gc.setLineJoin(SWT.JOIN_ROUND);
+			if ((style & SWT.DOWN) != 0) {
+				gc.drawPolyline(new int[] { cx - 4, cy - 2, cx, cy + 2, cx + 4, cy - 2 });
+			} else {
+				gc.drawPolyline(new int[] { cx - 2, cy - 4, cx + 2, cy, cx - 2, cy + 4 });
+			}
+			gc.setLineWidth(prevLw);
+			gc.setForeground(prevFg);
+			return;
+		}
+
+		gc.setBackground(arrowColor);
 
 		int width = arrowBounds2.width;
 		int height = arrowBounds2.height;
@@ -194,60 +262,129 @@ public class TreeItemRenderer {
 
 
 
-	private void drawItemCell(GC gc, int columnIndex, boolean paintItemEvent) {
-		if (paintItemEvent) {
-			var parent = item.getParent();
-			var b = item.getTextBounds(columnIndex);
-			Event event = new Event();
-			event.item = item;
-			event.index = columnIndex;
-			event.gc = gc;
-			event.x = b.x;
-			event.y = b.y;
-			// TODO MeasureItem should happen in the bounds calculation
-			// logic...
-			parent.sendEvent(SWT.MeasureItem, event);
-			parent.sendEvent(SWT.EraseItem, event);
-
-			if (this.selected) {
-				gc.setBackground(Table.SELECTION_COLOR);
-				gc.fillRectangle(b);
-			} else if (this.hovered) {
-				gc.setBackground(getParent().getDisplay().getSystemColor(SWT.COLOR_YELLOW));
-				gc.fillRectangle(b);
+	private int computeInitialDetail(Tree parent) {
+		int detail = SWT.FOREGROUND | SWT.BACKGROUND;
+		if (this.selected) {
+			detail |= SWT.SELECTED;
+			if (parent.isFocusControl()) {
+				detail |= SWT.FOCUSED;
 			}
-
-			parent.sendEvent(SWT.PaintItem, event);
 		}
+		if (this.hovered) {
+			detail |= SWT.HOT;
+		}
+		return detail;
+	}
+
+	private void applyCellColorsAndFont(GC gc, int columnIndex, boolean fillCustomCellBg, Rectangle cellBounds) {
+		Tree parent = item.getParent();
+		var cellTheme = parent.getDisplay().getActiveTheme();
+
+		Font itemFont = item.getFont(columnIndex);
+		if (itemFont != null && !itemFont.isDisposed()) {
+			gc.setFont(itemFont);
+		}
+
+		Color bgCell = item.getBackground(columnIndex);
+		if (bgCell != null && !bgCell.isDisposed() && !this.selected && !this.hovered) {
+			gc.setBackground(bgCell);
+			if (fillCustomCellBg && cellBounds != null) {
+				gc.fillRectangle(cellBounds);
+			}
+		} else if (this.selected) {
+			gc.setBackground(cellTheme != null
+					? cellTheme.getColor(parent.isFocusControl()
+							? org.eclipse.swt.theme.SwtThemeConfiguration.TOKEN_TABLE_SELECTION_BACKGROUND
+							: org.eclipse.swt.theme.SwtThemeConfiguration.TOKEN_TABLE_SELECTION_UNFOCUSED_BACKGROUND)
+					: Table.SELECTION_COLOR);
+		} else if (this.hovered) {
+			gc.setBackground(cellTheme != null
+					? cellTheme.getColor(org.eclipse.swt.theme.SwtThemeConfiguration.TOKEN_TABLE_HOVER_BACKGROUND)
+					: parent.getDisplay().getSystemColor(SWT.COLOR_WIDGET_LIGHT_SHADOW));
+		}
+
+		Color fgCol = item.getForeground(columnIndex);
+		if (this.selected && cellTheme != null) {
+			boolean useSelectionFg = parent.isFocusControl() || cellTheme.isDark() || cellTheme.isHighContrast();
+			gc.setForeground(cellTheme.getColor(useSelectionFg
+					? org.eclipse.swt.theme.SwtThemeConfiguration.TOKEN_TABLE_SELECTION_FOREGROUND
+					: org.eclipse.swt.theme.SwtThemeConfiguration.TOKEN_TABLE_FOREGROUND));
+		} else if (fgCol != null && !fgCol.isDisposed() && !this.selected) {
+			gc.setForeground(fgCol);
+		} else if (cellTheme != null) {
+			gc.setForeground(cellTheme.getColor(org.eclipse.swt.theme.SwtThemeConfiguration.TOKEN_TABLE_FOREGROUND));
+		}
+	}
+
+	private void drawItemCell(GC gc, int columnIndex, boolean ownerDraw, boolean hasMeasure, boolean hasErase,
+			boolean hasPaint) {
+		Tree parent = item.getParent();
+		Rectangle colBounds = getBounds(columnIndex);
+		gc.setClipping(colBounds);
 
 		Color prevBG = gc.getBackground();
-		Color bgCell = item.getBackground(columnIndex);
-
 		Color prevFG = gc.getForeground();
-		Color fgCol = item.getForeground(columnIndex);
-		if (fgCol != null && !this.selected && !this.hovered) {
-			gc.setForeground(fgCol);
+		Font prevFont = gc.getFont();
+
+		try {
+			Image image = item.getImage(columnIndex);
+			Rectangle imgRec = image != null ? getImageBounds(columnIndex) : null;
+			Rectangle textRec = getTextBounds(columnIndex);
+
+			applyCellColorsAndFont(gc, columnIndex, !ownerDraw, colBounds);
+
+			if (ownerDraw) {
+				int contentX = (imgRec != null && imgRec.width > 0) ? imgRec.x : textRec.x;
+				int contentW = Math.max(0, (textRec.x + textRec.width) - contentX);
+
+				Event event = new Event();
+				event.item = item;
+				event.index = columnIndex;
+				event.gc = gc;
+				event.x = contentX;
+				event.y = colBounds.y;
+				event.width = contentW;
+				event.height = colBounds.height;
+				event.detail = computeInitialDetail(parent);
+				event.doit = true;
+
+				if (hasMeasure) {
+					parent.sendEvent(SWT.MeasureItem, event);
+				}
+				if (hasErase) {
+					parent.sendEvent(SWT.EraseItem, event);
+					if (!event.doit) {
+						event.detail &= ~(SWT.BACKGROUND | SWT.FOREGROUND);
+					}
+				}
+
+				applyCellColorsAndFont(gc, columnIndex, false, null);
+
+				if ((event.detail & SWT.FOREGROUND) != 0) {
+					if (image != null && imgRec != null) {
+						drawImage(image, imgRec, gc);
+					}
+					drawText(item.getText(columnIndex), textRec, gc);
+				}
+
+				if (hasPaint) {
+					event.gc = gc;
+					event.x = contentX;
+					event.y = colBounds.y;
+					parent.sendEvent(SWT.PaintItem, event);
+				}
+			} else {
+				if (image != null && imgRec != null) {
+					drawImage(image, imgRec, gc);
+				}
+				drawText(item.getText(columnIndex), textRec, gc);
+			}
+		} finally {
+			gc.setFont(prevFont);
+			gc.setForeground(prevFG);
+			gc.setBackground(prevBG);
+			gc.setClipping((Rectangle) null);
 		}
-
-		if (this.hovered)
-			gc.setBackground(item.getParent().getDisplay().getSystemColor(SWT.COLOR_YELLOW));
-		if (this.selected) {
-			gc.setBackground(Table.SELECTION_COLOR);
-		} else {
-			gc.setBackground(bgCell);
-		}
-
-		Image image = item.getImage(columnIndex);
-		if (image != null) {
-			var rec = getImageBounds(columnIndex);
-			drawImage(image, rec, gc);
-		}
-		Rectangle textRec = getTextBounds(columnIndex);
-
-		drawText(item.getText(columnIndex), textRec, gc);
-
-		gc.setForeground(prevFG);
-		gc.setBackground(prevBG);
 	}
 
 	private void drawText(String text, Rectangle textRec, GC gc) {
@@ -260,7 +397,7 @@ public class TreeItemRenderer {
 		}
 
 		if (Tree.DRAW_TEXTS) {
-			gc.drawText(text, textRec.x, textRec.y);
+			gc.drawText(text, textRec.x, textRec.y, true);
 		}
 	}
 
@@ -284,62 +421,74 @@ public class TreeItemRenderer {
 		return item.getBounds(columnIndex);
 	}
 
-	private void drawItem(GC gc, boolean paintItemEvent) {
+	private void drawItem(GC gc, boolean ownerDraw, boolean hasMeasure, boolean hasErase, boolean hasPaint) {
+		final Tree parent = getParent();
 		Rectangle b = item.getFullBounds();
-		gc.setClipping(b);
+		Rectangle clientArea = parent.getClientArea();
+		Rectangle rowClip = new Rectangle(b.x, b.y, Math.max(b.width, Math.max(0, clientArea.width - b.x)), b.height);
+		gc.setClipping(rowClip);
 
 		Color prevBG = gc.getBackground();
 		Color prevFG = gc.getForeground();
+		Font prevFont = gc.getFont();
 
 		try {
-			final Tree parent = getParent();
-			if (paintItemEvent) {
+			Image image = item.getImage();
+			Rectangle imgRec = image != null ? getImageBounds(0) : null;
+			Rectangle textRec = getTextBounds(0);
+
+			applyCellColorsAndFont(gc, 0, !ownerDraw, b);
+
+			if (ownerDraw) {
+				int contentX = (imgRec != null && imgRec.width > 0) ? imgRec.x : textRec.x;
+				int contentW = Math.max(0, (textRec.x + textRec.width) - contentX);
+
 				Event event = new Event();
-				Rectangle rec = item.getTextBounds(0);
-
 				event.item = item;
 				event.index = 0;
 				event.gc = gc;
-				event.x = rec.x;
+				event.x = contentX;
 				event.y = b.y;
-				event.width = rec.width;
+				event.width = contentW;
 				event.height = b.height;
-				event.doit = true;
-				parent.sendEvent(SWT.MeasureItem, event);
-
-				gc.setClipping((Rectangle) null);
-
-				parent.sendEvent(SWT.EraseItem, event);
-
-				drawBackground(event, gc);
-
-				gc.setClipping(new Rectangle(event.x, event.y, event.width, event.height));
-
-				event.item = item;
-				event.index = 0;
-				event.gc = gc;
-				event.x = rec.x;
-				event.y = b.y;
-				event.width = rec.width;
-				event.height = b.height;
+				event.detail = computeInitialDetail(parent);
 				event.doit = true;
 
-				parent.sendEvent(SWT.PaintItem, event);
-
-				gc.setClipping((Rectangle) null);
-				gc.setClipping(b);
-
-				if (event.doit) {
-					drawImage(item.getImage(), getImageBounds(0), gc);
-					drawText(item.getText(), getTextBounds(0), gc);
+				if (hasMeasure) {
+					parent.sendEvent(SWT.MeasureItem, event);
 				}
-			}
-			else {
-				drawBackground(null, gc);
-				drawImage(item.getImage(), getImageBounds(0), gc);
-				drawText(item.getText(), getTextBounds(0), gc);
+
+				if (hasErase) {
+					parent.sendEvent(SWT.EraseItem, event);
+					if (!event.doit) {
+						event.detail &= ~(SWT.BACKGROUND | SWT.FOREGROUND);
+					}
+				}
+
+				applyCellColorsAndFont(gc, 0, false, null);
+
+				if ((event.detail & SWT.FOREGROUND) != 0) {
+					if (image != null && imgRec != null) {
+						drawImage(image, imgRec, gc);
+					}
+					drawText(item.getText(), textRec, gc);
+				}
+
+				if (hasPaint) {
+					gc.setClipping(rowClip);
+					event.gc = gc;
+					event.x = contentX;
+					event.y = b.y;
+					parent.sendEvent(SWT.PaintItem, event);
+				}
+			} else {
+				if (image != null && imgRec != null) {
+					drawImage(image, imgRec, gc);
+				}
+				drawText(item.getText(), textRec, gc);
 			}
 		} finally {
+			gc.setFont(prevFont);
 			gc.setForeground(prevFG);
 			gc.setBackground(prevBG);
 			gc.setClipping((Rectangle) null);
@@ -347,22 +496,29 @@ public class TreeItemRenderer {
 	}
 
 	private void drawBackground(Event event, GC gc) {
-		// TODO handle event details for background
-
+		var rowTheme = item.getParent().getDisplay().getActiveTheme();
 		var bgCol = item.getBackground();
 		if (bgCol != null && !this.selected && !this.hovered) {
 			gc.setBackground(bgCol);
 		}
 
 		var fgCol = item.getForeground();
-		if (fgCol != null && !this.selected && !this.hovered) {
+		if (this.selected && rowTheme != null) {
+			gc.setForeground(rowTheme.getColor(org.eclipse.swt.theme.SwtThemeConfiguration.TOKEN_TABLE_SELECTION_FOREGROUND));
+		} else if (fgCol != null && !this.selected && !this.hovered) {
 			gc.setForeground(fgCol);
 		}
 		if (this.hovered) {
-			gc.setBackground(item.getParent().getDisplay().getSystemColor(SWT.COLOR_YELLOW));
+			gc.setBackground(rowTheme != null
+					? rowTheme.getColor(org.eclipse.swt.theme.SwtThemeConfiguration.TOKEN_TABLE_HOVER_BACKGROUND)
+					: item.getParent().getDisplay().getSystemColor(SWT.COLOR_WIDGET_LIGHT_SHADOW));
 		}
 		if (this.selected) {
-			gc.setBackground(Table.SELECTION_COLOR);
+			gc.setBackground(rowTheme != null
+					? rowTheme.getColor(item.getParent().isFocusControl()
+							? org.eclipse.swt.theme.SwtThemeConfiguration.TOKEN_TABLE_SELECTION_BACKGROUND
+							: org.eclipse.swt.theme.SwtThemeConfiguration.TOKEN_TABLE_SELECTION_UNFOCUSED_BACKGROUND)
+					: Table.SELECTION_COLOR);
 		}
 	}
 
@@ -377,34 +533,31 @@ public class TreeItemRenderer {
 		}
 
 		Image image = item.getImage(colIndex);
+		String text = item.getText(colIndex);
 
-		int height = topMargin + bottomMargin;
-		int width = leftMargin + rightMargin;
+		int contentHeight = 0;
+		int curX = leftMargin;
+		Rectangle imgB = null;
+		int imgX = curX;
 
 		if (image != null) {
-			final Rectangle bounds = image.getBounds();
-			var rec = new Rectangle(width, topMargin, bounds.width, bounds.height);
-			internalComputedCellImage.put(colIndex, rec);
-			height += bounds.height;
-			width += bounds.width;
+			imgB = image.getBounds();
+			contentHeight = Math.max(contentHeight, imgB.height);
+			curX += imgB.width + (text != null ? GAP : 0);
 		}
 
-		String text = item.getText(colIndex);
-		if (text != null) {
-			Point size = getParent().computeTextExtent(text);
+		Point textSize = text != null ? getParent().computeTextExtent(text) : new Point(0, 0);
+		contentHeight = Math.max(contentHeight, textSize.y);
+		int height = Math.max(guessItemHeight(getParent()), topMargin + contentHeight + bottomMargin);
 
-			Rectangle rec = new Rectangle(width, topMargin, size.x, size.y);
-			internalComputedCellTextBounds.put(colIndex, rec);
-
-			width += size.x;
-			height += size.y;
-		} else {
-			internalComputedCellTextBounds.put(colIndex, new Rectangle(width, topMargin, 0, 0));
+		if (imgB != null) {
+			int imgY = Math.max(topMargin, (height - imgB.height) / 2);
+			internalComputedCellImage.put(colIndex, new Rectangle(imgX, imgY, imgB.width, imgB.height));
 		}
+		int textY = Math.max(topMargin, (height - textSize.y) / 2);
+		internalComputedCellTextBounds.put(colIndex, new Rectangle(curX, textY, textSize.x, textSize.y));
 
-		if (image != null && text != null) {
-			width += GAP;
-		}
+		int width = curX + textSize.x + rightMargin;
 
 		var p = new Point(width, height);
 		computedCellSizes.put(colIndex, p);
@@ -452,15 +605,11 @@ public class TreeItemRenderer {
 		}
 
 		// 4.) Image
-
+		Rectangle imgB = null;
+		int imgX = currentWidth;
 		if (item.getImage() != null) {
-			Rectangle imgB = item.getImage().getBounds();
-
-			Rectangle rec = new Rectangle(currentWidth, topMargin, imgB.width, imgB.height);
-			internalComputedCellImage.put(0, rec);
-
+			imgB = item.getImage().getBounds();
 			lineHeight = Math.max(imgB.height + topMargin + bottomMargin, lineHeight);
-
 			currentWidth += imgB.width + GAP;
 		}
 
@@ -472,14 +621,20 @@ public class TreeItemRenderer {
 		}
 
 		Point textExtent = getParent().computeTextExtent(text);
+		lineHeight = Math.max(textExtent.y + topMargin + bottomMargin, lineHeight);
 
-		Rectangle rec = new Rectangle(currentWidth, topMargin, textExtent.x, textExtent.y);
+		if (imgB != null) {
+			int imgY = Math.max(topMargin, (lineHeight - imgB.height) / 2);
+			internalComputedCellImage.put(0, new Rectangle(imgX, imgY, imgB.width, imgB.height));
+		}
+
+		int textY = Math.max(topMargin, (lineHeight - textExtent.y) / 2);
+		Rectangle rec = new Rectangle(currentWidth, textY, textExtent.x, textExtent.y);
 		internalComputedCellTextBounds.put(0, rec);
 
 		currentWidth += textExtent.x;
 
 		currentWidth += rightMargin;
-		lineHeight = Math.max(textExtent.y + topMargin + bottomMargin, lineHeight);
 
 		if (getParent().columnsExist()) {
 			currentWidth = getParent().getTotalColumnWidth();

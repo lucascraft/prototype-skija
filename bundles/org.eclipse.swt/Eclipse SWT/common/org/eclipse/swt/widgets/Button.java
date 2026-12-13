@@ -683,14 +683,19 @@ public class Button extends CustomControl {
 		return true;
 	}
 
-	// mnemonicMatch(char key) does not exist on mac...
 	boolean mnemonicHasMatch(char key) {
-		// char mnemonic = findMnemonic (getText ());
-		// if (mnemonic == '\0') return false;
-		// return Character.toUpperCase (key) == Character.toUpperCase
-		// (mnemonic);
-		System.out.println("WARN: Not implemented yet: "
-				+ new Throwable().getStackTrace()[0]);
+		String label = getText();
+		if (label == null || label.isEmpty()) {
+			return false;
+		}
+		int idx = 0;
+		while ((idx = label.indexOf('&', idx)) != -1 && idx + 1 < label.length()) {
+			char next = label.charAt(idx + 1);
+			if (next != '&') {
+				return Character.toUpperCase(key) == Character.toUpperCase(next);
+			}
+			idx += 2;
+		}
 		return false;
 	}
 

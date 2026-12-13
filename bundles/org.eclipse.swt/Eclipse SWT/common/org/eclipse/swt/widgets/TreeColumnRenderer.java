@@ -25,7 +25,20 @@ public class TreeColumnRenderer {
 
 	void doPaint(GC gc) {
 		var b = column.getBounds();
-		gc.drawRectangle(b);
+		var prevBg = gc.getBackground();
+		var prevFg = gc.getForeground();
+		var theme = column.getParent().getDisplay().getActiveTheme();
+
+		if (theme != null) {
+			gc.setBackground(theme.getColor(org.eclipse.swt.theme.SwtThemeConfiguration.TOKEN_TABLE_HEADER_BACKGROUND));
+			gc.fillRectangle(b);
+			gc.setForeground(theme.getColor(org.eclipse.swt.theme.SwtThemeConfiguration.TOKEN_TABLE_HEADER_BORDER));
+			gc.drawLine(b.x, b.y + b.height - 1, b.x + b.width, b.y + b.height - 1);
+			gc.drawLine(b.x + b.width - 1, b.y + 2, b.x + b.width - 1, b.y + b.height - 3);
+			gc.setForeground(theme.getColor(org.eclipse.swt.theme.SwtThemeConfiguration.TOKEN_TABLE_HEADER_FOREGROUND));
+		} else {
+			gc.drawRectangle(b);
+		}
 
 		int xPosition = b.x + DEFAULT_MARGIN + DEFAULT_BORDER_WIDTH;
 		int yPosition = b.y + DEFAULT_MARGIN_UP + DEFAULT_BORDER_WIDTH;
@@ -40,8 +53,10 @@ public class TreeColumnRenderer {
 		}
 
 		if (Tree.DRAW_TEXTS) {
-			gc.drawText(column.getText(), xPosition, yPosition);
+			gc.drawText(column.getText(), xPosition, yPosition, true);
 		}
+		gc.setBackground(prevBg);
+		gc.setForeground(prevFg);
 	}
 
 	static int guessColumnHeight(TreeColumn column) {
