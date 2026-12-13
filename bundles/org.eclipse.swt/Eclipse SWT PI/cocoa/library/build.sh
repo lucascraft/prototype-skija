@@ -29,6 +29,12 @@ elif [ "x${MODEL}" = "xarm64" ] || [ "x${MODEL}" = "xaarch64" ]; then
 	fi
 fi
 
-export MACOSX_DEPLOYMENT_TARGET=10.10
+if [ "x${MACOSX_DEPLOYMENT_TARGET}" = "x" ]; then
+	if [ "x${MODEL}" = "xarm64" ] || [ "x${MODEL}" = "xaarch64" ]; then
+		export MACOSX_DEPLOYMENT_TARGET=11.0
+	else
+		export MACOSX_DEPLOYMENT_TARGET=10.15
+	fi
+fi
 
 make -f make_macosx.mak $1 $2 $3 $4 $5 $6 $7 $8 $9

@@ -22,7 +22,9 @@ MODULES = [
     ("binaries/org.eclipse.swt.cocoa.macosx.aarch64", "plugin"),
     ("binaries/org.eclipse.swt.cocoa.macosx.x86_64", "plugin"),
     ("binaries/org.eclipse.swt.gtk.linux.x86_64", "plugin"),
+    ("binaries/org.eclipse.swt.gtk.linux.aarch64", "plugin"),
     ("binaries/org.eclipse.swt.win32.win32.x86_64", "plugin"),
+    ("binaries/org.eclipse.swt.win32.win32.aarch64", "plugin"),
     ("bundles/org.eclipse.swt.skija.themes", "plugin"),
     ("features/org.eclipse.swt.skija.patch.feature", "feature"),
     ("features/org.eclipse.swt.skija.themes.feature", "feature"),
@@ -89,7 +91,7 @@ def main() -> None:
     })
     ET.SubElement(props, "property", {
         "name": "org.eclipse.equinox.p2.description",
-        "value": "Skija-accelerated custom-drawn Eclipse SWT 3.136.100 feature patch (macOS ARM64/x86_64, Linux GTK x86_64, Windows Win32 x86_64) and 28 runtime-switchable IDE themes & 7 widget visual styles for SWT, JFace, and Eclipse Workbench.",
+        "value": "Skija-accelerated custom-drawn Eclipse SWT 3.136.100 feature patch (macOS ARM64/x86_64, Linux GTK ARM64/x86_64, Windows Win32 ARM64/x86_64) and 28 runtime-switchable IDE themes & 7 widget visual styles for SWT, JFace, and Eclipse Workbench.",
     })
     ET.SubElement(props, "property", {
         "name": "org.eclipse.equinox.p2.type.category",

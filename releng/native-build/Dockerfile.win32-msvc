@@ -1,0 +1,56 @@
+# Cross-compiles SWT Win32 JNI DLLs for BOTH win32.x86_64 and win32.aarch64
+# natively on linux/arm64 (or linux/amd64) using LLVM clang-cl + lld-link + llvm-rc
+# and official Microsoft CRT + Windows SDK headers/libs splatted via xwin.
+FROM debian:bookworm
+
+ARG TARGETARCH
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    clang \
+    curl \
+    file \
+    lld \
+    llvm \
+    make \
+    openjdk-17-jdk-headless \
+    python3 \
+    tar \
+    unzip \
+    xz-utils && \
+    rm -rf /var/lib/apt/lists/*
+
+# Install xwin (prebuilt static binary matching container architecture) and splat MSVC + WinSDK for x86_64 & aarch64
+RUN set -eux; \
+    case "${TARGETARCH:-arm64}" in \
+      arm64|aarch64) XWIN_ARCH="aarch64-unknown-linux-musl" ;; \
+      amd64|x86_64)  XWIN_ARCH="x86_64-unknown-linux-musl" ;; \
+      *) echo "Unsupported TARGETARCH=${TARGETARCH}" >&2; exit 1 ;; \
+    esac; \
+    XWIN_VER="0.10.0"; \
+    curl -fsSL "https://github.com/Jake-Shadle/xwin/releases/download/${XWIN_VER}/xwin-${XWIN_VER}-${XWIN_ARCH}.tar.gz" \
+      | tar -xz -C /usr/local/bin --strip-components=1 "xwin-${XWIN_VER}-${XWIN_ARCH}/xwin"; \
+    chmod +x /usr/local/bin/xwin; \
+    xwin --accept-license --arch x86_64,aarch64 splat --output /opt/xwin; \
+    rm -rf /root/.xwin-cache
+
+# Download Adoptium Temurin JDK 21 Windows x64 & aarch64 headers + jawt.lib for swt-awt-win32-*.dll
+RUN set -eux; \
+    mkdir -p /opt/win-jdk/x86_64 /opt/win-jdk/aarch64; \
+    curl -fsSL -o /tmp/jdk-win-x64.zip \
+      "https://api.adoptium.net/v3/binary/latest/21/ga/windows/x64/jdk/hotspot/normal/eclipse?project=jdk"; \
+    unzip -q /tmp/jdk-win-x64.zip "*/include/*" "*/lib/jawt.lib" -d /tmp/jdk-x64; \
+    mv /tmp/jdk-x64/jdk-*/* /opt/win-jdk/x86_64/; \
+    curl -fsSL -o /tmp/jdk-win-arm64.zip \
+      "https://api.adoptium.net/v3/binary/latest/21/ga/windows/aarch64/jdk/hotspot/normal/eclipse?project=jdk"; \
+    unzip -q /tmp/jdk-win-arm64.zip "*/include/*" "*/lib/jawt.lib" -d /tmp/jdk-arm64; \
+    mv /tmp/jdk-arm64/jdk-*/* /opt/win-jdk/aarch64/; \
+    rm -rf /tmp/jdk-*
+
+COPY make_win32_llvm.mak /opt/swt-win32/make_win32_llvm.mak
+COPY docker-entrypoint-win32.sh /usr/local/bin/docker-entrypoint-win32.sh
+RUN chmod +x /usr/local/bin/docker-entrypoint-win32.sh
+
+WORKDIR /workspace
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint-win32.sh"]

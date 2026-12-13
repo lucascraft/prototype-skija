@@ -1,0 +1,20 @@
+# Optional Linux-hosted CI Dockerfile using osxcross to cross-compile
+# org.eclipse.swt.cocoa.macosx.aarch64 and org.eclipse.swt.cocoa.macosx.x86_64
+# Requires placing MacOSX.sdk.tar.xz in releng/native-build/.sdk/MacOSX.sdk.tar.xz
+# (Create on a Mac via: tar -C /Library/Developer/CommandLineTools/SDKs -cJf releng/native-build/.sdk/MacOSX.sdk.tar.xz MacOSX.sdk)
+
+FROM debian:bookworm AS osxcross
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates clang cmake curl file git libbz2-dev liblzma-dev \
+    libssl-dev libxml2-dev llvm-dev make patch python3 tar xz-utils zlib1g-dev \
+    openjdk-17-jdk-headless \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /opt
+RUN git clone --depth=1 https://github.com/tpoechtrager/osxcross.git
+COPY .sdk/MacOSX*.sdk.tar.* /opt/osxcross/tarballs/
+RUN cd /opt/osxcross && UNATTENDED=1 ./build.sh
+
+ENV PATH="/opt/osxcross/target/bin:${PATH}"
+WORKDIR /workspace

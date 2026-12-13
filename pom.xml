@@ -56,7 +56,9 @@
     <module>binaries/org.eclipse.swt.cocoa.macosx.aarch64</module>
     <module>binaries/org.eclipse.swt.cocoa.macosx.x86_64</module>
     <module>binaries/org.eclipse.swt.gtk.linux.x86_64</module>
+    <module>binaries/org.eclipse.swt.gtk.linux.aarch64</module>
     <module>binaries/org.eclipse.swt.win32.win32.x86_64</module>
+    <module>binaries/org.eclipse.swt.win32.win32.aarch64</module>
     <module>features/org.eclipse.swt.skija.patch.feature</module>
     <module>bundles/org.eclipse.swt.skija.themes</module>
     <module>features/org.eclipse.swt.skija.themes.feature</module>
@@ -105,7 +107,9 @@
             <environment><os>macosx</os><ws>cocoa</ws><arch>aarch64</arch></environment>
             <environment><os>macosx</os><ws>cocoa</ws><arch>x86_64</arch></environment>
             <environment><os>linux</os><ws>gtk</ws><arch>x86_64</arch></environment>
+            <environment><os>linux</os><ws>gtk</ws><arch>aarch64</arch></environment>
             <environment><os>win32</os><ws>win32</ws><arch>x86_64</arch></environment>
+            <environment><os>win32</os><ws>win32</ws><arch>aarch64</arch></environment>
           </environments>
           <filters>
             <filter>
@@ -124,4 +128,32 @@
       </plugin>
     </plugins>
   </build>
+
+  <profiles>
+    <profile>
+      <id>rebuild-natives</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.codehaus.mojo</groupId>
+            <artifactId>exec-maven-plugin</artifactId>
+            <version>3.5.0</version>
+            <inherited>false</inherited>
+            <executions>
+              <execution>
+                <id>rebuild-all-swt-natives</id>
+                <phase>initialize</phase>
+                <goals>
+                  <goal>exec</goal>
+                </goals>
+                <configuration>
+                  <executable>${project.basedir}/releng/native-build/build-all-natives.sh</executable>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 </project>

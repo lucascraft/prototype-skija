@@ -906,17 +906,16 @@ public class SkijaGC extends GCHandle {
 		}
 
 		// Create Skija path for the polygon
-		io.github.humbleui.skija.Path path = new io.github.humbleui.skija.Path();	
-		// Move to first point
-		path.moveTo(DPIUtil.autoScaleUp(pointArray[0]), DPIUtil.autoScaleUp(pointArray[1]));		
-		// Add lines to subsequent points
-		for (int i = 2; i < pointArray.length; i += 2) {
-			path.lineTo(DPIUtil.autoScaleUp(pointArray[i]), DPIUtil.autoScaleUp(pointArray[i + 1]));
+		try (io.github.humbleui.skija.PathBuilder builder = new io.github.humbleui.skija.PathBuilder()) {
+			builder.moveTo(DPIUtil.autoScaleUp(pointArray[0]), DPIUtil.autoScaleUp(pointArray[1]));
+			for (int i = 2; i < pointArray.length; i += 2) {
+				builder.lineTo(DPIUtil.autoScaleUp(pointArray[i]), DPIUtil.autoScaleUp(pointArray[i + 1]));
+			}
+			builder.closePath();
+			try (io.github.humbleui.skija.Path path = builder.build()) {
+				performDrawLine(paint -> surface.getCanvas().drawPath(path, paint));
+			}
 		}
-		path.closePath();
-		// Draw the polygon outline
-		performDrawLine(paint -> surface.getCanvas().drawPath(path, paint));	
-		path.close();
 		// Restore x-coordinates if mirrored
 		if (adjustX) {
 			for (int i = 0; i < pointArray.length; i += 2) {
@@ -1040,13 +1039,14 @@ public class SkijaGC extends GCHandle {
 	 */
 	@Override
 	public void fillPath(Path path) {
-		io.github.humbleui.skija.Path skijaPath = convertSWTPathToSkijaPath(path);
+		PathFillMode mode = fillRule == SWT.FILL_EVEN_ODD ? PathFillMode.EVEN_ODD : PathFillMode.WINDING;
+		io.github.humbleui.skija.Path skijaPath = convertSWTPathToSkijaPath(path, mode);
 		if (skijaPath == null) {
 			return;
 		}
-		skijaPath.setFillMode(fillRule == SWT.FILL_EVEN_ODD ? PathFillMode.EVEN_ODD : PathFillMode.WINDING);
-		performDrawFilled(paint -> surface.getCanvas().drawPath(skijaPath, paint));
-		skijaPath.close();
+		try (skijaPath) {
+			performDrawFilled(paint -> surface.getCanvas().drawPath(skijaPath, paint));
+		}
 	}
 
 	@Override
@@ -1055,20 +1055,17 @@ public class SkijaGC extends GCHandle {
 		if (isDisposed()) SWT.error(SWT.ERROR_GRAPHIC_DISPOSED);
 		if (pointArray.length < 6 || pointArray.length % 2 != 0) return;
 
-		// Create Skija path for the polygon
-		io.github.humbleui.skija.Path path = new io.github.humbleui.skija.Path();
-		// Move to first point
-		path.moveTo(DPIUtil.autoScaleUp(pointArray[0]), DPIUtil.autoScaleUp(pointArray[1]));	
-		// Add lines to subsequent points
-		for (int i = 2; i < pointArray.length; i += 2) {
-			path.lineTo(DPIUtil.autoScaleUp(pointArray[i]), DPIUtil.autoScaleUp(pointArray[i + 1]));
-		}	
-		// Close the path to form a polygon
-		path.closePath();
-		path.setFillMode(fillRule == SWT.FILL_EVEN_ODD ? PathFillMode.EVEN_ODD : PathFillMode.WINDING);
-		// Fill the polygon
-		performDrawFilled(paint -> surface.getCanvas().drawPath(path, paint));		
-		path.close();
+		PathFillMode mode = fillRule == SWT.FILL_EVEN_ODD ? PathFillMode.EVEN_ODD : PathFillMode.WINDING;
+		try (io.github.humbleui.skija.PathBuilder builder = new io.github.humbleui.skija.PathBuilder(mode)) {
+			builder.moveTo(DPIUtil.autoScaleUp(pointArray[0]), DPIUtil.autoScaleUp(pointArray[1]));
+			for (int i = 2; i < pointArray.length; i += 2) {
+				builder.lineTo(DPIUtil.autoScaleUp(pointArray[i]), DPIUtil.autoScaleUp(pointArray[i + 1]));
+			}
+			builder.closePath();
+			try (io.github.humbleui.skija.Path path = builder.build()) {
+				performDrawFilled(paint -> surface.getCanvas().drawPath(path, paint));
+			}
+		}
 	}
 
 	@Override
@@ -1141,15 +1138,12 @@ public class SkijaGC extends GCHandle {
 				typeface = FontMgr.getDefault().matchFamilyStyle(fontName, style);
 			} catch (Throwable ignored) {
 			}
-			if (typeface == null) {
-				try {
-					typeface = Typeface.makeFromName(fontName, style);
-				} catch (Throwable ignored) {
-				}
-			}
 		}
 		if (typeface == null) {
-			typeface = Typeface.makeDefault();
+			try {
+				typeface = FontMgr.getDefault().matchFamilyStyle(null, style);
+			} catch (Throwable ignored) {
+			}
 		}
 
 		Font skijaFont = new Font(typeface);
@@ -2056,40 +2050,45 @@ public class SkijaGC extends GCHandle {
      * Converts an SWT Path to a Skija Path.
      */
 	private io.github.humbleui.skija.Path convertSWTPathToSkijaPath(Path swtPath) {
+		return convertSWTPathToSkijaPath(swtPath, PathFillMode.WINDING);
+	}
+
+	private io.github.humbleui.skija.Path convertSWTPathToSkijaPath(Path swtPath, PathFillMode fillMode) {
         if (swtPath == null || swtPath.isDisposed()) return null;
         PathData data = swtPath.getPathData();
-		io.github.humbleui.skija.Path skijaPath = new io.github.humbleui.skija.Path();
-        float[] pts = data.points;
-        byte[] types = data.types;
-        int pi = 0;
-        for (int i = 0; i < types.length; i++) {
-            switch (types[i]) {
-                case SWT.PATH_MOVE_TO:
-                    skijaPath.moveTo(DPIUtil.autoScaleUp(pts[pi++]), DPIUtil.autoScaleUp(pts[pi++]));
-                    break;
-                case SWT.PATH_LINE_TO:
-                    skijaPath.lineTo(DPIUtil.autoScaleUp(pts[pi++]), DPIUtil.autoScaleUp(pts[pi++]));
-                    break;
-                case SWT.PATH_CUBIC_TO:
-                    skijaPath.cubicTo(
-                        DPIUtil.autoScaleUp(pts[pi++]), DPIUtil.autoScaleUp(pts[pi++]),
-                        DPIUtil.autoScaleUp(pts[pi++]), DPIUtil.autoScaleUp(pts[pi++]),
-                        DPIUtil.autoScaleUp(pts[pi++]), DPIUtil.autoScaleUp(pts[pi++])
-                    );
-                    break;
-                case SWT.PATH_QUAD_TO:
-                    skijaPath.quadTo(
-                        DPIUtil.autoScaleUp(pts[pi++]), DPIUtil.autoScaleUp(pts[pi++]),
-                        DPIUtil.autoScaleUp(pts[pi++]), DPIUtil.autoScaleUp(pts[pi++])
-                    );
-                    break;
-                case SWT.PATH_CLOSE:
-                    skijaPath.closePath();
-                    break;
-                default:
-            }
-        }
-        return skijaPath;
+		try (io.github.humbleui.skija.PathBuilder builder = new io.github.humbleui.skija.PathBuilder(fillMode)) {
+			float[] pts = data.points;
+			byte[] types = data.types;
+			int pi = 0;
+			for (int i = 0; i < types.length; i++) {
+				switch (types[i]) {
+					case SWT.PATH_MOVE_TO:
+						builder.moveTo(DPIUtil.autoScaleUp(pts[pi++]), DPIUtil.autoScaleUp(pts[pi++]));
+						break;
+					case SWT.PATH_LINE_TO:
+						builder.lineTo(DPIUtil.autoScaleUp(pts[pi++]), DPIUtil.autoScaleUp(pts[pi++]));
+						break;
+					case SWT.PATH_CUBIC_TO:
+						builder.cubicTo(
+							DPIUtil.autoScaleUp(pts[pi++]), DPIUtil.autoScaleUp(pts[pi++]),
+							DPIUtil.autoScaleUp(pts[pi++]), DPIUtil.autoScaleUp(pts[pi++]),
+							DPIUtil.autoScaleUp(pts[pi++]), DPIUtil.autoScaleUp(pts[pi++])
+						);
+						break;
+					case SWT.PATH_QUAD_TO:
+						builder.quadTo(
+							DPIUtil.autoScaleUp(pts[pi++]), DPIUtil.autoScaleUp(pts[pi++]),
+							DPIUtil.autoScaleUp(pts[pi++]), DPIUtil.autoScaleUp(pts[pi++])
+						);
+						break;
+					case SWT.PATH_CLOSE:
+						builder.closePath();
+						break;
+					default:
+				}
+			}
+			return builder.build();
+		}
     }
 	
 	@Override
@@ -2110,13 +2109,16 @@ public class SkijaGC extends GCHandle {
 			}
 		}
 		// Draw polyline
-		io.github.humbleui.skija.Path path = new io.github.humbleui.skija.Path();
 		float[] pts = convertToFloat(pointArray);
-		path.moveTo(pts[0], pts[1]);
-		for (int i = 2; i < pts.length; i += 2) {
-			path.lineTo(pts[i], pts[i + 1]);
+		try (io.github.humbleui.skija.PathBuilder builder = new io.github.humbleui.skija.PathBuilder()) {
+			builder.moveTo(pts[0], pts[1]);
+			for (int i = 2; i < pts.length; i += 2) {
+				builder.lineTo(pts[i], pts[i + 1]);
+			}
+			try (io.github.humbleui.skija.Path path = builder.build()) {
+				performDrawLine(paint -> surface.getCanvas().drawPath(path, paint));
+			}
 		}
-		performDrawLine(paint -> surface.getCanvas().drawPath(path, paint));
 
 		// Draw last point if lineWidth <= 1 (to match SetPixel behavior)
 		if (pointArray.length >= 2 && lineWidth <= 1) {

@@ -32,29 +32,40 @@ AWT_PREFIX = swt-awt
 AWT_LIB    = lib$(AWT_PREFIX)-$(WS_PREFIX)-$(SWT_VERSION).jnilib
 AWT_OBJECTS   = swt_awt.o
 
-#SWT_DEBUG = -g
-CFLAGS = -c -xobjective-c -Wall $(ARCHS) $(SWT_DEBUG) -DUSE_ASSEMBLER -DCOCOA -DATOMIC \
-	-I $(SWT_JAVA_HOME)/include \
-	-I $(SWT_JAVA_HOME)/include/darwin \
-	-I /System/Library/Frameworks/Cocoa.framework/Headers \
+CC?=cc
+SDKROOT?=$(shell xcrun --show-sdk-path 2>/dev/null)
+ifneq ($(SDKROOT),)
+SYSROOT_FLAGS=-isysroot "$(SDKROOT)" -F"$(SDKROOT)/System/Library/Frameworks"
+FRAMEWORK_INCLUDES=-I "$(SDKROOT)/System/Library/Frameworks/Cocoa.framework/Headers" \
+	-I "$(SDKROOT)/System/Library/Frameworks/JavaScriptCore.framework/Headers"
+else
+SYSROOT_FLAGS=
+FRAMEWORK_INCLUDES=-I /System/Library/Frameworks/Cocoa.framework/Headers \
 	-I /System/Library/Frameworks/JavaScriptCore.framework/Headers
-LFLAGS = -bundle $(ARCHS) -framework Cocoa -framework WebKit -framework CoreServices -framework JavaScriptCore -framework Security -framework SecurityInterface
+endif
+
+#SWT_DEBUG = -g
+CFLAGS = -c -xobjective-c -Wall -Wno-deprecated-declarations $(ARCHS) $(SYSROOT_FLAGS) $(SWT_DEBUG) -DUSE_ASSEMBLER -DCOCOA -DATOMIC \
+	-I "$(SWT_JAVA_HOME)/include" \
+	-I "$(SWT_JAVA_HOME)/include/darwin" \
+	$(FRAMEWORK_INCLUDES)
+LFLAGS = -bundle $(ARCHS) $(SYSROOT_FLAGS) -framework Cocoa -framework WebKit -framework CoreServices -framework JavaScriptCore -framework Security -framework SecurityInterface
 SWT_OBJECTS = swt.o c.o c_stats.o callback.o
 SWTPI_OBJECTS = swt.o os.o os_structs.o os_stats.o os_custom.o
 
 all: $(SWT_LIB) $(SWTPI_LIB) $(AWT_LIB)
 
 .c.o:
-	cc $(CFLAGS) $*.c
+	$(CC) $(CFLAGS) $*.c
 
 $(AWT_LIB): $(AWT_OBJECTS)
-	cc -o $(AWT_LIB) $(LFLAGS) $(AWT_OBJECTS)
+	$(CC) -o $(AWT_LIB) $(LFLAGS) $(AWT_OBJECTS)
 
 $(SWT_LIB): $(SWT_OBJECTS)
-	cc -o $(SWT_LIB) $(LFLAGS) $(SWT_OBJECTS)
+	$(CC) -o $(SWT_LIB) $(LFLAGS) $(SWT_OBJECTS)
 
 $(SWTPI_LIB): $(SWTPI_OBJECTS)
-	cc -o $(SWTPI_LIB) $(LFLAGS) $(SWTPI_OBJECTS)
+	$(CC) -o $(SWTPI_LIB) $(LFLAGS) $(SWTPI_OBJECTS)
 
 install: all
 	cp *.jnilib $(OUTPUT_DIR)
