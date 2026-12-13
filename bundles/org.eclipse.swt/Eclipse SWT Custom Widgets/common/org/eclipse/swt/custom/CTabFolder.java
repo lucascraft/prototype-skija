@@ -200,6 +200,7 @@ public class CTabFolder extends Composite {
 	// close, min/max and chevron buttons
 	boolean showClose = false;
 	boolean showUnselectedClose = true;
+	boolean dirtyIndicatorStyle = false;
 
 	boolean showMin = false;
 	boolean minimized = false;
@@ -2871,6 +2872,57 @@ boolean setItemLocation(GC gc) {
 	items = temp;
 	selectedIndex = newSelectedIndex;
 	updateFolder(REDRAW);
+}
+
+/**
+ * Moves the item at index <code>from</code> to index <code>to</code>.
+ *
+ * @param from the current index of the item to move
+ * @param to the target index for the item
+ *
+ * @since 3.135
+ */
+public void moveItem (int from, int to) {
+	checkWidget();
+	int count = items.length;
+	if (from < 0 || from >= count) SWT.error (SWT.ERROR_INVALID_RANGE);
+	if (to < 0 || to >= count) SWT.error (SWT.ERROR_INVALID_RANGE);
+	if (from == to) return;
+	int[] order = new int[count];
+	int next = 0;
+	for (int i = 0; i < count; i++) {
+		if (i == to) {
+			order[i] = from;
+		} else {
+			if (next == from) next++;
+			order[i] = next++;
+		}
+	}
+	setItemOrder(order);
+}
+
+/**
+ * Enables or disables the modern bullet dirty indicator style on tabs.
+ *
+ * @param enabled <code>true</code> to enable dirty indicator bullets
+ * @since 3.134
+ */
+public void setDirtyIndicatorStyle(boolean enabled) {
+	checkWidget();
+	if (dirtyIndicatorStyle == enabled) return;
+	dirtyIndicatorStyle = enabled;
+	updateFolder(REDRAW_TABS);
+}
+
+/**
+ * Returns whether the dirty indicator style is enabled.
+ *
+ * @return <code>true</code> if the dirty indicator style is enabled
+ * @since 3.134
+ */
+public boolean getDirtyIndicatorStyle() {
+	checkWidget();
+	return dirtyIndicatorStyle;
 }
 boolean setItemSize(GC gc) {
 	boolean changed = false;

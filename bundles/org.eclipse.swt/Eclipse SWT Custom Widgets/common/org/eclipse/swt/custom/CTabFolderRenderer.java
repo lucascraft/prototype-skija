@@ -1464,8 +1464,39 @@ public class CTabFolderRenderer {
 					gc.setBackground(orginalBackground);
 				}
 			}
-			if (shouldDrawCloseIcon(item)) drawClose(gc, item.closeRect, item.closeImageState);
+			if (shouldDrawCloseIcon(item)) {
+				if (parent.dirtyIndicatorStyle && item.showDirty
+						&& (item.closeImageState & (SWT.HOT | SWT.SELECTED)) == 0) {
+					drawDirtyDot(gc, item.closeRect);
+				} else {
+					drawClose(gc, item.closeRect, item.closeImageState);
+				}
+			}
+			var ideTheme = parent.getDisplay().getActiveTheme();
+			if (ideTheme != null && ideTheme.getTabAccentHeight() > 0) {
+				Color prevBg = gc.getBackground();
+				gc.setBackground(ideTheme.getColor(org.eclipse.swt.theme.SwtThemeConfiguration.TOKEN_TAB_ACTIVE_ACCENT));
+				int barH = ideTheme.getTabAccentHeight();
+				boolean drawAtBottom = parent.onBottom ^ ideTheme.isEffectiveTabAccentOnBottom();
+				int barY = drawAtBottom ? (bounds.y + bounds.height - barH) : bounds.y;
+				gc.fillRectangle(bounds.x, barY, Math.max(0, rightEdge - bounds.x), barH);
+				gc.setBackground(prevBg);
+			}
 		}
+	}
+
+	private void drawDirtyDot(GC gc, Rectangle closeRect) {
+		if (closeRect.width == 0 || closeRect.height == 0) return;
+		int dotDiameter = 7;
+		int dx = closeRect.x + Math.max(1, (closeRect.width - dotDiameter) / 2);
+		int dy = closeRect.y + Math.max(1, (closeRect.height - dotDiameter) / 2);
+		Color prevBg = gc.getBackground();
+		var ideTheme = parent.getDisplay().getActiveTheme();
+		gc.setBackground(ideTheme != null
+				? ideTheme.getColor(org.eclipse.swt.theme.SwtThemeConfiguration.TOKEN_ACCENT)
+				: gc.getForeground());
+		gc.fillOval(dx, dy, dotDiameter, dotDiameter);
+		gc.setBackground(prevBg);
 	}
 
 	private int getLeftTextMargin(CTabItem item) {
@@ -1673,7 +1704,14 @@ public class CTabFolderRenderer {
 				gc.setFont(gcFont);
 			}
 			// draw close
-			if (shouldDrawCloseIcon(item)) drawClose(gc, item.closeRect, item.closeImageState);
+			if (shouldDrawCloseIcon(item)) {
+				if (parent.dirtyIndicatorStyle && item.showDirty
+						&& (item.closeImageState & (SWT.HOT | SWT.SELECTED)) == 0) {
+					drawDirtyDot(gc, item.closeRect);
+				} else {
+					drawClose(gc, item.closeRect, item.closeImageState);
+				}
+			}
 		}
 	}
 

@@ -1973,12 +1973,16 @@ public Thread getSyncThread () {
 @Override
 public Color getSystemColor (int id) {
 	checkDevice ();
+	Color themed = getThemedSystemColor (id);
+	if (themed != null) return themed;
 	Color color = getWidgetColor (id);
 	if (color != null) return color;
 	return super.getSystemColor (id);
 }
 
 Color getWidgetColor (int id) {
+	Color themed = getThemedSystemColor (id);
+	if (themed != null) return themed;
 	if (0 <= id && id < colors.length && colors [id] != null) {
 		return Color.cocoa_new (this, colors [id]);
 	}
@@ -2395,7 +2399,10 @@ boolean hasDefaultButton () {
 protected void init () {
 	super.init ();
 
-	if ("true".equalsIgnoreCase(System.getProperty(USE_SYSTEM_THEME))) {
+	org.eclipse.swt.theme.SwtThemeConfiguration startupTheme = getActiveTheme();
+	if (startupTheme != null) {
+		OS.setTheme(startupTheme.isDark());
+	} else if ("true".equalsIgnoreCase(System.getProperty(USE_SYSTEM_THEME))) {
 		if (OS.isSystemDarkAppearance()) {
 			setAppAppearance(APPEARANCE.Dark);
 		}
@@ -2504,6 +2511,12 @@ protected void init () {
 
 	isPainting = (NSMutableArray)new NSMutableArray().alloc();
 	isPainting = isPainting.initWithCapacity(12);
+
+	addListener(SWT.Skin, event -> {
+		if (event != null && event.widget != null) {
+			org.eclipse.swt.theme.SwtThemeManager.skinWidgetOnCreation(event.widget);
+		}
+	});
 }
 
 /**
@@ -6867,5 +6880,15 @@ public boolean isRescalingAtRuntime() {
 public boolean setRescalingAtRuntime(boolean activate) {
 	// not implemented for Cocoa
 	return false;
+}
+
+/**
+ * Specifies whether a dark theme is preferred for native window chrome.
+ *
+ * @since 3.134
+ */
+public void setDarkThemePreferred(boolean preferred) {
+	checkDevice();
+	OS.setTheme(preferred);
 }
 }

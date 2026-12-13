@@ -79,6 +79,7 @@ public class Text extends NativeBasedCustomScrollable {
 	private boolean doubleClick = true;
 	private Point doubleClickStartRange;
 	private TextCaret caret;
+	private int horizontalScrollOffset = 0;
 
 	private final TextRenderer renderer;
 
@@ -128,6 +129,10 @@ public class Text extends NativeBasedCustomScrollable {
 	 */
 	public Text(Composite parent, int style) {
 		super(parent, checkStyle(style) & ~SWT.BORDER);
+		int checkedStyle = checkStyle(style);
+		if ((checkedStyle & SWT.BORDER) != 0) {
+			this.style |= SWT.BORDER;
+		}
 		model = new TextModel();
 		message = "";
 
@@ -138,6 +143,14 @@ public class Text extends NativeBasedCustomScrollable {
 		addListeners();
 
 		renderer = new DefaultTextRenderer(this, model);
+	}
+
+	int getHorizontalScrollOffset() {
+		return horizontalScrollOffset;
+	}
+
+	void setHorizontalScrollOffset(int offset) {
+		this.horizontalScrollOffset = Math.max(0, offset);
 	}
 
 	@Override
@@ -264,23 +277,36 @@ public class Text extends NativeBasedCustomScrollable {
 	}
 
 	private void textModified() {
+		if (caret != null && !caret.isDisposed()) {
+			caret.notifyUserActivity();
+		}
 		updateScrollBarWithTextSize();
+		keepCaretInVisibleArea();
 		sendEvent(SWT.Modify);
-		redraw();
+		if (!isDisposed()) {
+			redraw();
+		}
 	}
 
 	private void updateScrollBarWithTextSize() {
 		Point size = computeTextSize();
 		Rectangle bounds = getBounds();
 		if (verticalBar != null) {
-			verticalBar.setMaximum(size.y);
-			verticalBar.setThumb(bounds.height);
-			verticalBar.setPageIncrement(bounds.height);
+			verticalBar.setMaximum(Math.max(1, size.y));
+			verticalBar.setThumb(Math.max(1, bounds.height));
+			verticalBar.setPageIncrement(Math.max(1, bounds.height));
 		}
 		if (horizontalBar != null) {
-			horizontalBar.setMaximum(size.y);
-			horizontalBar.setThumb(bounds.width);
-			horizontalBar.setPageIncrement(bounds.height);
+			horizontalBar.setMaximum(Math.max(1, size.x));
+			horizontalBar.setThumb(Math.max(1, bounds.width));
+			horizontalBar.setPageIncrement(Math.max(1, bounds.width));
+		} else {
+			int padX = ((style & SWT.BORDER) != 0) ? 6 : 4;
+			int innerWidth = Math.max(1, bounds.width - 2 * padX);
+			int maxScroll = Math.max(0, size.x + 4 - innerWidth);
+			if (horizontalScrollOffset > maxScroll) {
+				horizontalScrollOffset = maxScroll;
+			}
 		}
 	}
 
@@ -289,8 +315,16 @@ public class Text extends NativeBasedCustomScrollable {
 		checkWidget();
 		Point size = computeTextSize();
 		if ((style & SWT.BORDER) != 0) {
-			size.x += 2 * getBorderWidth();
-			size.y += 2 * getBorderWidth();
+			size.x += 12;
+			size.y += 8;
+			if ((style & SWT.SINGLE) != 0) {
+				size.y = Math.max(size.y, 24);
+			}
+		} else {
+			size.x += 8;
+			if ((style & SWT.SINGLE) != 0) {
+				size.y = Math.max(size.y + 4, 20);
+			}
 		}
 		if (wHint != SWT.DEFAULT) {
 			size.x = wHint;
@@ -304,21 +338,21 @@ public class Text extends NativeBasedCustomScrollable {
 	private Point computeTextSize() {
 		return Drawing.measure(this, gc -> {
 			gc.setFont(getFont());
+			int lineHeight = Math.max(1, renderer.getLineHeight(gc));
 			int width = 0, height = 0;
 			if ((style & SWT.SINGLE) != 0) {
-				String str = model.getLines()[0];
+				String str = getDisplayLines()[0];
 				Point size = gc.textExtent(str);
 				if (str.length() > 0) {
-					width = (int)Math.ceil(size.x);
+					width = size.x;
 				}
-				height = (int)Math.ceil(size.y);
+				height = Math.max(lineHeight, size.y);
 			} else {
-				Point size = null;
-				for (String line : model.getLines()) {
-					size = gc.textExtent(line);
+				for (String line : getDisplayLines()) {
+					Point size = gc.textExtent(line);
 					width = Math.max(width, size.x);
 				}
-				height = size.y * model.getLineCount();
+				height = lineHeight * Math.max(1, model.getLineCount());
 				if (horizontalBar != null) {
 					height += horizontalBar.getSize().y;
 				}
@@ -331,6 +365,9 @@ public class Text extends NativeBasedCustomScrollable {
 	}
 
 	private void selectionChanged() {
+		if (caret != null && !caret.isDisposed()) {
+			caret.notifyUserActivity();
+		}
 		keepCaretInVisibleArea();
 		redraw();
 	}
@@ -339,25 +376,32 @@ public class Text extends NativeBasedCustomScrollable {
 		Drawing.measure(this, gc -> {
 			Point caretLocation = getLocationByOffset(model.getCaretOffset(), gc);
 			Rectangle visibleArea = renderer.getVisibleArea();
+			int padX = ((style & SWT.BORDER) != 0) ? 6 : 4;
+			int leftLimit = padX;
+			int rightLimit = Math.max(leftLimit + 4, visibleArea.width - padX - 3);
 
 			if (horizontalBar != null) {
-				if (caretLocation.x < visibleArea.x) {
-					horizontalBar.setSelection(caretLocation.x);
-				} else {
-					int maxVisibleAreaWidth = visibleArea.width - 5;
-					if (caretLocation.x > visibleArea.x + maxVisibleAreaWidth) {
-						horizontalBar.setSelection(caretLocation.x - maxVisibleAreaWidth);
-					}
+				if (caretLocation.x - visibleArea.x < leftLimit) {
+					horizontalBar.setSelection(Math.max(0, caretLocation.x - leftLimit));
+				} else if (caretLocation.x - visibleArea.x > rightLimit) {
+					horizontalBar.setSelection(Math.max(0, caretLocation.x - rightLimit));
+				}
+			} else if (visibleArea.width > 2 * padX + 4) {
+				if (caretLocation.x - horizontalScrollOffset < leftLimit) {
+					horizontalScrollOffset = Math.max(0, caretLocation.x - leftLimit);
+				} else if (caretLocation.x - horizontalScrollOffset > rightLimit) {
+					horizontalScrollOffset = Math.max(0, caretLocation.x - rightLimit);
 				}
 			}
 
 			if (verticalBar != null) {
+				int lineHeight = Math.max(1, renderer.getLineHeight(gc));
 				if (caretLocation.y < visibleArea.y) {
-					verticalBar.setSelection(caretLocation.y);
+					verticalBar.setSelection(Math.max(0, caretLocation.y));
 				} else {
-					int maxVisibleAreaHeight = visibleArea.height - renderer.getLineHeight(gc);
+					int maxVisibleAreaHeight = Math.max(lineHeight, visibleArea.height - lineHeight);
 					if (caretLocation.y > visibleArea.y + maxVisibleAreaHeight) {
-						verticalBar.setSelection(caretLocation.y - maxVisibleAreaHeight);
+						verticalBar.setSelection(Math.max(0, caretLocation.y - maxVisibleAreaHeight));
 					}
 				}
 			}
@@ -423,16 +467,19 @@ public class Text extends NativeBasedCustomScrollable {
 	private void keyPressed(Event e) {
 		if (!getEditable()) return;
 		final boolean mod1Pressed = (e.stateMask & SWT.MOD1) != 0;
+		final boolean altPressed = (e.stateMask & SWT.ALT) != 0;
+		final boolean ctrlPressed = (e.stateMask & SWT.CONTROL) != 0;
 		final boolean shiftPressed = (e.stateMask & SWT.SHIFT) != 0;
 		if (mod1Pressed) {
 			switch (e.keyCode) {
-			case SWT.HOME -> model.moveCaretToTextStart(shiftPressed);
-			case SWT.END -> model.moveCaretToTextEnd(shiftPressed);
-			case SWT.ARROW_LEFT -> model.moveCaretToPreviousWord(shiftPressed);
-	     	case SWT.ARROW_RIGHT -> model.moveCaretToNextWord(shiftPressed);
+			case SWT.HOME, SWT.ARROW_UP -> model.moveCaretToTextStart(shiftPressed);
+			case SWT.END, SWT.ARROW_DOWN -> model.moveCaretToTextEnd(shiftPressed);
+			case SWT.ARROW_LEFT -> model.moveCaretToLineStart(shiftPressed);
+			case SWT.ARROW_RIGHT -> model.moveCaretToLineEnd(shiftPressed);
+			case SWT.BS -> model.removeToLineStart();
 			}
 			if (!shiftPressed) {
-				switch (e.keyCode) {
+				switch (Character.toLowerCase((char) e.keyCode)) {
 				case 'a' -> model.selectAll();
 				case 'c' -> copy();
 				case 'x' -> cut();
@@ -440,6 +487,22 @@ public class Text extends NativeBasedCustomScrollable {
 				}
 			}
 			return;
+		}
+		if (altPressed && !ctrlPressed) {
+			switch (e.keyCode) {
+			case SWT.ARROW_LEFT -> {
+				model.moveCaretToPreviousWord(shiftPressed);
+				return;
+			}
+			case SWT.ARROW_RIGHT -> {
+				model.moveCaretToNextWord(shiftPressed);
+				return;
+			}
+			case SWT.BS -> {
+				model.removePreviousWord();
+				return;
+			}
+			}
 		}
 
 		boolean updateSelection = shiftPressed;
@@ -452,12 +515,41 @@ public class Text extends NativeBasedCustomScrollable {
 		case SWT.END -> model.moveCaretToLineEnd(shiftPressed);
 		case SWT.BS -> model.removeCharacterBeforeCaret();
 		case SWT.DEL -> model.removeCharacterAfterCaret();
-		case SWT.CR, SWT.LF -> model.handleNewLine(style, this);
-		default -> {
-			if (e.keyCode == 0 || e.character != '\0') {
-				model.insert(e.character);
+		case SWT.CR, SWT.LF, SWT.KEYPAD_CR -> model.handleNewLine(style, this);
+		case SWT.ESC, SWT.TAB -> {
+			if (e.keyCode == SWT.TAB && (style & SWT.MULTI) != 0 && !ctrlPressed) {
+				insertVerifiedChar('\t');
 			}
 		}
+		default -> {
+			if (!ctrlPressed && isPrintableTextChar(e.character)) {
+				insertVerifiedChar(e.character);
+			}
+		}
+		}
+	}
+
+	private boolean isPrintableTextChar(char ch) {
+		if (ch == '\0' || ch == SWT.DEL) {
+			return false;
+		}
+		if (ch == '\t') {
+			return (style & SWT.MULTI) != 0;
+		}
+		return ch >= ' ';
+	}
+
+	private void insertVerifiedChar(char ch) {
+		String str = String.valueOf(ch);
+		if (hooks(SWT.Verify) || filters(SWT.Verify)) {
+			Point sel = getSelection();
+			str = verifyText(str, sel.x, sel.y);
+			if (str == null) {
+				return;
+			}
+		}
+		if (!str.isEmpty()) {
+			model.insert(str);
 		}
 	}
 
@@ -482,7 +574,12 @@ public class Text extends NativeBasedCustomScrollable {
 
 		return Drawing.measure(this, gc -> {
 			String[] textLines = model.getLines();
-			int clickedLine = Math.min(y / renderer.getLineHeight(gc), textLines.length - 1);
+			int lineHeight = Math.max(1, renderer.getLineHeight(gc));
+			int padY = ((style & SWT.SINGLE) != 0)
+					? Math.max(0, (visibleArea.height - lineHeight) / 2)
+					: (((style & SWT.BORDER) != 0) ? 4 : 2);
+			int adjustedY = Math.max(0, y - padY);
+			int clickedLine = Math.min(adjustedY / lineHeight, textLines.length - 1);
 			int selectedLine = Math.min(clickedLine, textLines.length - 1);
 			String text = textLines[selectedLine];
 			if (clickedLine == selectedLine && text.length() > 0) {
@@ -645,7 +742,12 @@ public class Text extends NativeBasedCustomScrollable {
 	 *                         </ul>
 	 */
 	public Point getCaretLocation() {
-		return getLocationByOffset(model.getCaretOffset(), new GC(this));
+		checkWidget();
+		return Drawing.measure(this, gc -> {
+			Point docPt = getLocationByOffset(model.getCaretOffset(), gc);
+			Rectangle vis = renderer.getVisibleArea();
+			return new Point(docPt.x - vis.x, docPt.y - vis.y);
+		});
 	}
 
 	private Point getLocationByOffset(int offset, GC gc) {
@@ -670,6 +772,7 @@ public class Text extends NativeBasedCustomScrollable {
 	 *                         </ul>
 	 */
 	public int getCaretPosition() {
+		checkWidget();
 		return model.getCaretOffset();
 	}
 
@@ -749,10 +852,7 @@ public class Text extends NativeBasedCustomScrollable {
 
 	public int getLineHeight() {
 		checkWidget();
-		GC gc = new GC(this);
-		int height = renderer.getLineHeight(gc);
-		gc.dispose();
-		return height;
+		return Drawing.measure(this, renderer::getLineHeight);
 	}
 
 	/**
@@ -902,6 +1002,9 @@ public class Text extends NativeBasedCustomScrollable {
 		checkWidget();
 		if (listener == null) {
 			error(SWT.ERROR_NULL_ARGUMENT);
+		}
+		if (eventTable == null) {
+			return;
 		}
 		eventTable.unhook(SWT.Segments, listener);
 	}

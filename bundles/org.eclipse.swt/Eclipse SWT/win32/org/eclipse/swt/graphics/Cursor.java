@@ -265,6 +265,18 @@ public Cursor(Device device, ImageData source, ImageData mask, int hotspotX, int
  *
  * @since 3.0
  */
+/**
+ * @since 3.131
+ */
+public Cursor(Device device, ImageDataProvider imageDataProvider, int hotspotX, int hotspotY) {
+	this(device, checkProvider(imageDataProvider), hotspotX, hotspotY);
+}
+
+private static ImageData checkProvider(ImageDataProvider provider) {
+	if (provider == null) SWT.error(SWT.ERROR_NULL_ARGUMENT);
+	return provider.getImageData(100);
+}
+
 public Cursor(Device device, ImageData source, int hotspotX, int hotspotY) {
 	super(device);
 	this.source = source;

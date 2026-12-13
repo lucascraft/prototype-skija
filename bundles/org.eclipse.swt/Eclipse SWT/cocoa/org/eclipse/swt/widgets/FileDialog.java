@@ -380,6 +380,21 @@ public String open () {
  * @since 3.126
  */
 public Optional<String> openDialog () {
+	if (SWT.USE_SKIJA && !Boolean.getBoolean("swt.native.dialogs")) { //$NON-NLS-1$
+		SkijaSystemDialogs.FileDialogResult res = SkijaSystemDialogs.openFileDialog(
+				parent, style, title, filterPath, fileName, filterNames, filterExtensions, filterIndex, overwrite);
+		if (res == null) {
+			fullPath = null;
+			fileNames = new String[0];
+			return Optional.empty();
+		}
+		fullPath = res.fullPath;
+		filterPath = res.filterPath;
+		fileName = res.fileName;
+		fileNames = res.fileNames;
+		filterIndex = res.filterIndex;
+		return Optional.of(fullPath);
+	}
 	fullPath = null;
 	if ((style & SWT.SAVE) != 0) {
 		NSSavePanel savePanel = NSSavePanel.savePanel();

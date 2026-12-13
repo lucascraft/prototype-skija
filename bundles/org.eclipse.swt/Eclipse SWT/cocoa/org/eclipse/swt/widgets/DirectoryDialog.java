@@ -192,6 +192,13 @@ public String open () {
  * @since 3.126
  */
 public Optional<String> openDialog () {
+	if (SWT.USE_SKIJA && !Boolean.getBoolean("swt.native.dialogs")) { //$NON-NLS-1$
+		directoryPath = SkijaSystemDialogs.openDirectoryDialog(parent, style, title, message, filterPath);
+		if (directoryPath != null) {
+			filterPath = directoryPath;
+		}
+		return Optional.ofNullable(directoryPath);
+	}
 	directoryPath = null;
 	panel = NSOpenPanel.openPanel();
 	if (panel == null) {

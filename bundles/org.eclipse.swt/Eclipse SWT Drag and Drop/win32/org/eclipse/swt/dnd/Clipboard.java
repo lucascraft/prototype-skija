@@ -825,4 +825,18 @@ private FORMATETC[] _getAvailableTypes() {
 	enumFormatetc.Release();
 	return types;
 }
+
+/**
+ * @since 3.132
+ */
+public java.util.concurrent.CompletableFuture<Object> getContentsAsync(Transfer transfer) {
+	return getContentsAsync(transfer, DND.CLIPBOARD);
+}
+
+/**
+ * @since 3.132
+ */
+public java.util.concurrent.CompletableFuture<Object> getContentsAsync(Transfer transfer, int clipboards) {
+	return java.util.concurrent.CompletableFuture.completedFuture(getContents(transfer, clipboards));
+}
 }

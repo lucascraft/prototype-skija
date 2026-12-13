@@ -1,0 +1,308 @@
+/*******************************************************************************
+ * Copyright (c) 2026 Eclipse SWT Skija Initiative & Contributors.
+ * SPDX-License-Identifier: EPL-2.0
+ *
+ * Theme: IDE Sunny Day (ide_sunny_day)
+ * Compatible with Eclipse 4.35 through Eclipse 4.40, 4.41, 4.42+ (self-contained,
+ * no deprecated e4_classic or swt-corner-radius references).
+ *******************************************************************************/
+
+.MTrimmedWindow.topLevel {
+    margin-top: 0px;
+    margin-bottom: 0px;
+    margin-left: 0px;
+    margin-right: 0px;
+    background-color: #F7EFE2;
+    color: #2B2118;
+}
+
+/* #################### Outer IDE Frame & Toolbars #################### */
+
+Shell,
+.MTrimmedWindow,
+.MTrimBar,
+.MTrimBar Composite,
+.MTrimBar ToolBar,
+CoolBar,
+.MPartSashContainer {
+    background-color: #F7EFE2;
+    color: #2B2118;
+}
+
+ToolBar {
+    background-color: inherit;
+    color: #2B2118;
+}
+
+/* Let Skija custom-drawn Button/CheckBox/Radio renderers draw crisp IDE states */
+Button {
+    background-color: unset;
+    color: unset;
+}
+
+/* #################### IDE Status Bar #################### */
+
+#org-eclipse-ui-trim-status,
+#org-eclipse-ui-trim-status Composite,
+#org-eclipse-ui-trim-status ToolBar,
+#org-eclipse-ui-trim-status CLabel,
+#org-eclipse-ui-trim-status Label,
+StatusLine,
+ImageBasedFrame,
+#org-eclipse-ui-StatusLine,
+#org-eclipse-ui-StatusLine CLabel,
+#org-eclipse-ui-ProgressBar,
+#org-eclipse-ui-ProgressBar Canvas,
+HeapStatus {
+    background-color: #C26B00;
+    color: #FFFFFF;
+}
+
+/* #################### IDE Tabs + Active Accent Bar #################### */
+
+.MPartStack {
+    swt-tab-renderer: url('bundleclass://org.eclipse.e4.ui.workbench.renderers.swt/org.eclipse.e4.ui.workbench.renderers.swt.CTabRendering');
+    swt-simple: true;
+    swt-mru-visible: false;
+    swt-tab-outline: #DFCBB0;
+    swt-outer-keyline-color: #DFCBB0;
+    swt-unselected-tabs-color: #EFE3CF #EFE3CF 100%;
+    swt-selected-tab-fill: #FBF6EE;
+    swt-unselected-hot-tab-color-background: #F2D8B3;
+    swt-selected-tab-highlight: #DFCBB0;
+    swt-selected-highlight-top: true;
+    swt-draw-custom-tab-content-background: true;
+    background-color: #F7EFE2;
+    color: #66523E;
+}
+
+.MPartStack.active {
+    swt-selected-tab-fill: #FFFDF9;
+    swt-selected-tab-highlight: #C26B00;
+    swt-selected-highlight-top: true;
+}
+
+#org-eclipse-ui-editorss CTabFolder {
+    swt-tab-renderer: url('bundleclass://org.eclipse.e4.ui.workbench.renderers.swt/org.eclipse.e4.ui.workbench.renderers.swt.CTabRendering');
+    swt-simple: true;
+    swt-selected-tab-fill: #FFFDF9;
+    swt-unselected-tabs-color: #EFE3CF #EFE3CF 100%;
+    swt-unselected-hot-tab-color-background: #F2D8B3;
+    swt-selected-tab-highlight: #C26B00;
+    swt-selected-highlight-top: true;
+    swt-draw-custom-tab-content-background: true;
+    swt-tab-outline: #DFCBB0;
+    swt-outer-keyline-color: #DFCBB0;
+}
+
+#org-eclipse-ui-editorss CTabFolder.active {
+    swt-selected-tab-fill: #FFFDF9;
+    swt-selected-tab-highlight: #C26B00;
+    swt-selected-highlight-top: true;
+}
+
+CTabFolder {
+    swt-tab-renderer: url('bundleclass://org.eclipse.e4.ui.workbench.renderers.swt/org.eclipse.e4.ui.workbench.renderers.swt.CTabRendering');
+    swt-simple: true;
+    swt-tab-outline: #DFCBB0;
+    swt-outer-keyline-color: #DFCBB0;
+    swt-unselected-tabs-color: #EFE3CF #EFE3CF 100%;
+    swt-selected-tab-fill: #FFFDF9;
+    swt-unselected-hot-tab-color-background: #F2D8B3;
+    swt-selected-tab-highlight: #C26B00;
+    swt-selected-highlight-top: true;
+    background-color: #F7EFE2;
+    color: #66523E;
+}
+
+CTabItem,
+CTabItem CLabel {
+    background-color: #EFE3CF;
+    color: #66523E;
+}
+
+CTabItem:selected,
+CTabItem:selected CLabel,
+.MPartStack.active > CTabItem:selected,
+.MPartStack.active > CTabItem:selected CLabel,
+#org-eclipse-ui-editorss CTabItem:selected {
+    background-color: #FFFDF9;
+    color: #2B2118;
+}
+
+CTabFolder > Composite#ToolbarComposite {
+    background-color: #FFFDF9;
+}
+
+/* #################### Tool Windows / Views / Parts #################### */
+
+.MPart,
+.MPart Composite,
+.MPart ScrolledComposite,
+.MPart ViewForm,
+.MPart ViewForm > CLabel,
+.MPart SashForm,
+.MPart Sash,
+.MPart Group,
+.MPart Label,
+.MPart CLabel,
+.MPart Link,
+.MPart PageBook,
+.MPart PageSiteComposite,
+Composite,
+ScrolledComposite,
+ExpandableComposite,
+TabFolder,
+Sash,
+Group,
+CLabel,
+Label {
+    background-color: #FBF6EE;
+    color: #2B2118;
+}
+
+/* #################### Editors, Tables, Trees, Inputs & Modeling Canvases #################### */
+
+Text,
+Combo,
+CCombo,
+Spinner {
+    background-color: #FFFFFF;
+    color: #2B2118;
+}
+
+Text[style~='SWT.SEARCH'] {
+    background-color: #FFFFFF;
+    color: #2B2118;
+}
+
+Table,
+Tree,
+List,
+.MPart Table,
+.MPart Tree,
+.MPart FilteredTree,
+RegistryFilteredTree {
+    background-color: #FFFDF9;
+    color: #2B2118;
+    swt-header-background-color: #F0E4D0;
+    swt-header-color: #4F3E2E;
+}
+
+StyledText,
+.MPart Composite > StyledText,
+#org-eclipse-ui-console-ConsoleView .MPart > Composite,
+#org-eclipse-ui-console-ConsoleView .MPart StyledText,
+#org-eclipse-e4-ui-compatibility-editor Canvas,
+#org-eclipse-e4-ui-compatibility-editor LayoutCanvas,
+.Editor Form Composite {
+    background-color: #FFFDF9;
+    color: #2B2118;
+}
+
+FigureCanvas {
+    background-color: #FFFDF9;
+    color: #2B2118;
+}
+
+/* #################### Forms, Sections & Tabbed Properties #################### */
+
+Form,
+FormHeading,
+.MPart FormHeading,
+.MPart FormHeading > TitleRegion,
+.MPart FormHeading > TitleRegion > Label,
+.MPart FormHeading > CLabel {
+    background-color: #F0E4D0;
+    color: #4F3E2E;
+    text-background-color: #F0E4D0;
+    h-bottom-keyline-1-color: #DFCBB0;
+    h-bottom-keyline-2-color: #C26B00;
+    swt-background-mode: 'force';
+}
+
+Section,
+ExpandableComposite {
+    background-color: #FBF6EE;
+    color: #2B2118;
+    background-color-titlebar: #F0E4D0;
+    background-color-gradient-titlebar: #F0E4D0;
+    border-color-titlebar: #DFCBB0;
+    swt-titlebar-color: #4F3E2E;
+    tb-toggle-color: #2B2118;
+    tb-toggle-hover-color: #DB7B05;
+}
+
+TabbedPropertyTitle {
+    swt-backgroundGradientStart-color: #F0E4D0;
+    swt-backgroundGradientEnd-color: #F0E4D0;
+    swt-backgroundBottomKeyline1-color: #DFCBB0;
+    swt-backgroundBottomKeyline2-color: #C26B00;
+}
+
+TabbedPropertyTitle > CLabel {
+    color: #4F3E2E;
+}
+
+TabbedPropertyList {
+    swt-tabNormalShadow-color: #DFCBB0;
+    swt-tabDarkShadow-color: #C26B00;
+    swt-tabAreaBackground-color: #F7EFE2;
+    swt-tabBackground-color: #FBF6EE;
+    color: #2B2118;
+}
+
+Link,
+Hyperlink,
+ImageHyperlink {
+    background-color: inherit;
+    color: #A85800;
+    swt-link-foreground-color: #A85800;
+}
+
+/* Preserve splash screen transparency */
+Label#org-eclipse-ui-splash-progressText,
+Label#org-eclipse-ui-buildid-text {
+    background-color: inherit;
+}
+
+/* #################### Eclipse Editor, JFace & Workbench Preferences #################### */
+
+IEclipsePreferences#org-eclipse-ui-editors:org-eclipse-swt-skija-themes {
+    preferences:
+        'AbstractTextEditor.Color.Background.SystemDefault=false'
+        'AbstractTextEditor.Color.Foreground.SystemDefault=false'
+        'AbstractTextEditor.Color.SelectionBackground.SystemDefault=false'
+        'AbstractTextEditor.Color.SelectionForeground.SystemDefault=false'
+        'AbstractTextEditor.Color.Background=255,253,249'
+        'AbstractTextEditor.Color.Foreground=43,33,24'
+        'AbstractTextEditor.Color.SelectionBackground=247,216,156'
+        'AbstractTextEditor.Color.SelectionForeground=31,22,14'
+        'AbstractTextEditor.Color.FindScope=194,107,0'
+        'currentLineColor=248,240,227'
+        'lineNumberColor=156,87,0'
+        'hyperlinkColor=168,88,0'
+        'hyperlinkColor.SystemDefault=false'
+        'occurrenceIndicationColor=251,233,198'
+        'writeOccurrenceIndicationColor=251,233,198'
+        'searchResultIndicationColor=248,219,143'
+        'filteredSearchResultIndicationColor=251,233,198'
+        'printMarginColor=223,203,176'
+        'org.eclipse.ui.editors.stickyLinesSeparatorColor=223,203,176'
+}
+
+IEclipsePreferences#org-eclipse-ui-workbench:org-eclipse-swt-skija-themes {
+    preferences:
+        'ACTIVE_HYPERLINK_COLOR=219,123,5'
+        'HYPERLINK_COLOR=168,88,0'
+        'ERROR_COLOR=199,46,15'
+        'CONTENT_ASSIST_BACKGROUND_COLOR=255,255,255'
+        'CONTENT_ASSIST_FOREGROUND_COLOR=43,33,24'
+        'org.eclipse.ui.workbench.INFORMATION_BACKGROUND=251,251,253'
+        'org.eclipse.ui.workbench.INFORMATION_FOREGROUND=43,33,24'
+        'org.eclipse.ui.workbench.HOVER_BACKGROUND=255,255,255'
+        'org.eclipse.ui.workbench.HOVER_FOREGROUND=43,33,24'
+        'org.eclipse.ui.workbench.FORM_HEADING_ERROR_COLOR=199,46,15'
+        'org.eclipse.ui.workbench.FORM_HEADING_WARNING_COLOR=137,85,3'
+        'org.eclipse.ui.workbench.FORM_HEADING_INFO_COLOR=0,102,191'
+}

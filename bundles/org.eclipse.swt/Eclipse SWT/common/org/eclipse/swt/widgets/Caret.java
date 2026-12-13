@@ -721,13 +721,9 @@ public class Caret extends Widget {
 	}
 
 	public void setIMEFont() {
-		System.out.println("WARN: Not implemented yet: " + new Throwable().getStackTrace()[0]);
-
 	}
 
 	public void resizeIME() {
-		System.out.println("WARN: Not implemented yet: " + new Throwable().getStackTrace()[0]);
-
 	}
 
 	private static boolean isCocoa() {

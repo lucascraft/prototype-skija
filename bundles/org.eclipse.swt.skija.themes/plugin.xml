@@ -1,0 +1,226 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?eclipse version="3.4"?>
+<plugin>
+
+   <!-- 1. Register all 28 Vendor-Agnostic IDE Themes in Eclipse e4 CSS Theme Engine (4.35 - 4.40+ compatible) -->
+   <extension point="org.eclipse.e4.ui.css.swt.theme">
+      <theme
+            id="org.eclipse.swt.skija.themes.ide_dark"
+            label="IDE Dark"
+            basestylesheeturi="css/ide_dark.css">
+      </theme>
+      <theme
+            id="org.eclipse.swt.skija.themes.ide_dark_modern"
+            label="IDE Dark Modern"
+            basestylesheeturi="css/ide_dark_modern.css">
+      </theme>
+      <theme
+            id="org.eclipse.swt.skija.themes.ide_light"
+            label="IDE Light"
+            basestylesheeturi="css/ide_light.css">
+      </theme>
+      <theme
+            id="org.eclipse.swt.skija.themes.ide_light_modern"
+            label="IDE Light Modern"
+            basestylesheeturi="css/ide_light_modern.css">
+      </theme>
+      <theme
+            id="org.eclipse.swt.skija.themes.ide_blue"
+            label="IDE Classic Blue"
+            basestylesheeturi="css/ide_blue.css">
+      </theme>
+      <theme
+            id="org.eclipse.swt.skija.themes.ide_blue_extra_contrast"
+            label="IDE Classic Blue (Extra Contrast)"
+            basestylesheeturi="css/ide_blue_extra_contrast.css">
+      </theme>
+      <theme
+            id="org.eclipse.swt.skija.themes.ide_quiet_light"
+            label="IDE Quiet Light"
+            basestylesheeturi="css/ide_quiet_light.css">
+      </theme>
+      <theme
+            id="org.eclipse.swt.skija.themes.ide_high_contrast"
+            label="IDE High Contrast Dark"
+            basestylesheeturi="css/ide_high_contrast.css">
+      </theme>
+      <theme
+            id="org.eclipse.swt.skija.themes.ide_high_contrast_light"
+            label="IDE High Contrast Light"
+            basestylesheeturi="css/ide_high_contrast_light.css">
+      </theme>
+      <theme
+            id="org.eclipse.swt.skija.themes.ide_high_contrast_amber"
+            label="IDE High Contrast Amber"
+            basestylesheeturi="css/ide_high_contrast_amber.css">
+      </theme>
+      <theme
+            id="org.eclipse.swt.skija.themes.ide_one_dark"
+            label="IDE One Dark"
+            basestylesheeturi="css/ide_one_dark.css">
+      </theme>
+      <theme
+            id="org.eclipse.swt.skija.themes.ide_dracula"
+            label="IDE Dracula"
+            basestylesheeturi="css/ide_dracula.css">
+      </theme>
+      <theme
+            id="org.eclipse.swt.skija.themes.ide_monokai"
+            label="IDE Monokai"
+            basestylesheeturi="css/ide_monokai.css">
+      </theme>
+      <theme
+            id="org.eclipse.swt.skija.themes.ide_nord"
+            label="IDE Nord"
+            basestylesheeturi="css/ide_nord.css">
+      </theme>
+      <theme
+            id="org.eclipse.swt.skija.themes.ide_solarized_dark"
+            label="IDE Solarized Dark"
+            basestylesheeturi="css/ide_solarized_dark.css">
+      </theme>
+      <theme
+            id="org.eclipse.swt.skija.themes.ide_solarized_light"
+            label="IDE Solarized Light"
+            basestylesheeturi="css/ide_solarized_light.css">
+      </theme>
+      <theme
+            id="org.eclipse.swt.skija.themes.ide_tokyo_night"
+            label="IDE Tokyo Night"
+            basestylesheeturi="css/ide_tokyo_night.css">
+      </theme>
+      <theme
+            id="org.eclipse.swt.skija.themes.ide_mocha_pastel"
+            label="IDE Mocha Pastel"
+            basestylesheeturi="css/ide_mocha_pastel.css">
+      </theme>
+      <theme
+            id="org.eclipse.swt.skija.themes.ide_gruvbox_dark"
+            label="IDE Warm Retro Dark"
+            basestylesheeturi="css/ide_gruvbox_dark.css">
+      </theme>
+      <theme
+            id="org.eclipse.swt.skija.themes.ide_slate_midnight"
+            label="IDE Slate Midnight"
+            basestylesheeturi="css/ide_slate_midnight.css">
+      </theme>
+      <theme
+            id="org.eclipse.swt.skija.themes.ide_abyss"
+            label="IDE Deep Abyss"
+            basestylesheeturi="css/ide_abyss.css">
+      </theme>
+      <theme
+            id="org.eclipse.swt.skija.themes.ide_tomorrow_blue"
+            label="IDE Tomorrow Blue"
+            basestylesheeturi="css/ide_tomorrow_blue.css">
+      </theme>
+      <theme
+            id="org.eclipse.swt.skija.themes.ide_cool_breeze"
+            label="IDE Cool Breeze"
+            basestylesheeturi="css/ide_cool_breeze.css">
+      </theme>
+      <theme
+            id="org.eclipse.swt.skija.themes.ide_sunny_day"
+            label="IDE Sunny Day"
+            basestylesheeturi="css/ide_sunny_day.css">
+      </theme>
+      <theme
+            id="org.eclipse.swt.skija.themes.ide_velvet_plum"
+            label="IDE Velvet Plum"
+            basestylesheeturi="css/ide_velvet_plum.css">
+      </theme>
+      <theme
+            id="org.eclipse.swt.skija.themes.ide_crimson_ember"
+            label="IDE Crimson Ember"
+            basestylesheeturi="css/ide_crimson_ember.css">
+      </theme>
+      <theme
+            id="org.eclipse.swt.skija.themes.ide_emerald_forest"
+            label="IDE Emerald Forest"
+            basestylesheeturi="css/ide_emerald_forest.css">
+      </theme>
+      <theme
+            id="org.eclipse.swt.skija.themes.ide_rose_dawn"
+            label="IDE Rose Dawn"
+            basestylesheeturi="css/ide_rose_dawn.css">
+      </theme>
+   </extension>
+
+   <!-- 2. Pre-Window E4 Model Bootstrap & Early Workbench Startup Synchronizer -->
+   <extension
+         id="ideThemeEarlyBootstrap"
+         point="org.eclipse.e4.workbench.model">
+      <processor
+            apply="always"
+            beforefragment="true"
+            class="org.eclipse.swt.skija.themes.IdeThemeEarlyProcessor">
+      </processor>
+   </extension>
+
+   <extension point="org.eclipse.ui.startup">
+      <startup class="org.eclipse.swt.skija.themes.IdeThemeStartup"/>
+   </extension>
+
+   <!-- 3. Preference Page under General > Appearance > IDE Themes & Styles (Skija) -->
+   <extension point="org.eclipse.ui.preferencePages">
+      <page
+            id="org.eclipse.swt.skija.themes.preferencePage"
+            category="org.eclipse.ui.preferencePages.Views"
+            name="IDE Themes &amp; Styles (Skija)"
+            class="org.eclipse.swt.skija.themes.ui.IdeThemesPreferencePage">
+      </page>
+   </extension>
+
+   <!-- 4. Runtime Quick-Switch Commands & Window Menu / Main Toolbar Pulldown -->
+   <extension point="org.eclipse.ui.commands">
+      <category
+            id="org.eclipse.swt.skija.themes.commands.category"
+            name="IDE Themes &amp; Styles (Skija)"/>
+      <command
+            id="org.eclipse.swt.skija.themes.commands.dropdown"
+            categoryId="org.eclipse.swt.skija.themes.commands.category"
+            name="Switch IDE Theme &amp; Widget Style"
+            defaultHandler="org.eclipse.swt.skija.themes.ui.OpenThemePreferencesHandler"/>
+   </extension>
+
+   <extension point="org.eclipse.ui.menus">
+      <!-- Window > IDE Theme & Style cascading menu -->
+      <menuContribution
+            allPopups="false"
+            locationURI="menu:window?after=additions">
+         <menu
+               id="org.eclipse.swt.skija.themes.windowMenu"
+               label="IDE Theme &amp; Style">
+            <dynamic
+                  id="org.eclipse.swt.skija.themes.dynamicMenu"
+                  class="org.eclipse.swt.skija.themes.ui.IdeThemeMenuContribution"/>
+         </menu>
+      </menuContribution>
+
+      <!-- Main Workbench Toolbar pulldown button for 1-click runtime theme & style switching -->
+      <menuContribution
+            allPopups="false"
+            locationURI="toolbar:org.eclipse.ui.main.toolbar?after=additions">
+         <toolbar
+               id="org.eclipse.swt.skija.themes.toolbar"
+               label="IDE Theme &amp; Style">
+            <command
+                  commandId="org.eclipse.swt.skija.themes.commands.dropdown"
+                  id="org.eclipse.swt.skija.themes.toolbar.pulldown"
+                  label="IDE Theme"
+                  style="pulldown"
+                  tooltip="Switch IDE Color Theme &amp; Skija Widget Visual Style at Runtime">
+            </command>
+         </toolbar>
+      </menuContribution>
+
+      <menuContribution
+            allPopups="false"
+            locationURI="menu:org.eclipse.swt.skija.themes.toolbar.pulldown">
+         <dynamic
+               id="org.eclipse.swt.skija.themes.toolbar.dynamicMenu"
+               class="org.eclipse.swt.skija.themes.ui.IdeThemeMenuContribution"/>
+      </menuContribution>
+   </extension>
+
+</plugin>

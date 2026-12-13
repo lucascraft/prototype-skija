@@ -109,7 +109,7 @@ public Rectangle computeTrim (int x, int y, int width, int height) {
 		NSSize size = new NSSize();
 		size.width = width;
 		size.height = height;
-		int border = hasBorder() ? OS.NSBezelBorder : OS.NSNoBorder;
+		int border = hasBorder() ? (SWT.USE_SKIJA ? 1 /* NSLineBorder */ : OS.NSBezelBorder) : OS.NSNoBorder;
 		// Always include the scroll bar in the trim even when the scroll style is overlay
 		size = NSScrollView.frameSizeForContentSize(size,
 			(style & SWT.H_SCROLL) != 0 ? OS.class_NSScroller : 0,

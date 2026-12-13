@@ -6887,4 +6887,12 @@ Point getSurfaceOrigin () {
 
 	return success ? new Point((int)originX[0], (int)originY[0]) : new Point(0, 0);
 }
+
+/**
+ * @since 3.133
+ */
+public boolean setAutoscalingMode(AutoscalingMode autoscalingMode) {
+	checkWidget();
+	return false;
+}
 }

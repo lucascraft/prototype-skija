@@ -514,6 +514,7 @@ public void setImage (Image image) {
 	checkWidget();
 	if (image != null && image.isDisposed()) error(SWT.ERROR_INVALID_ARGUMENT);
 	this.image = image;
+	onDecorationsImageChanged();
 	if (parent != null) return;
 	if (display.dockImage == null) {
 		display.application.setApplicationIconImage (image != null ? image.handle : null);
@@ -551,6 +552,7 @@ public void setImages (Image [] images) {
 		if (images [i] == null || images [i].isDisposed ()) error (SWT.ERROR_INVALID_ARGUMENT);
 	}
 	this.images = images;
+	onDecorationsImageChanged();
 	if (parent != null) return;
 	if (display.dockImage == null) {
 		if (images != null && images.length > 1) {
@@ -590,6 +592,10 @@ public void setImages (Image [] images) {
  *
  * @see #setMinimized
  */
+void onDecorationsImageChanged () {
+	/* Overridden in Shell for Skija titlebar refresh */
+}
+
 public void setMaximized (boolean maximized) {
 	checkWidget();
 	this.maximized = maximized;

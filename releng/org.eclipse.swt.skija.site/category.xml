@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<site>
+   <feature id="org.eclipse.swt.skija.patch.feature" version="0.0.0">
+      <category name="org.eclipse.swt.skija.category"/>
+   </feature>
+   <feature id="org.eclipse.swt.skija.themes.feature" version="0.0.0">
+      <category name="org.eclipse.swt.skija.category"/>
+   </feature>
+   <category-def name="org.eclipse.swt.skija.category" label="Eclipse SWT on Skija &amp; IDE Runtime Themes (Eclipse 4.35 - 4.40+)">
+      <description>
+         Skija-accelerated custom-drawn Eclipse SWT 3.136.100 feature patch (macOS ARM64/x86_64, Linux GTK x86_64, Windows Win32 x86_64) and 28 runtime-switchable IDE themes &amp; 7 widget visual styles for SWT, JFace, and Eclipse Workbench.
+      </description>
+   </category-def>
+</site>

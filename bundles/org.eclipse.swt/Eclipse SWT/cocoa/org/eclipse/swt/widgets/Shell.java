@@ -19,6 +19,7 @@ import org.eclipse.swt.*;
 import org.eclipse.swt.events.*;
 import org.eclipse.swt.graphics.*;
 import org.eclipse.swt.internal.cocoa.*;
+import org.eclipse.swt.theme.SwtThemeConfiguration;
 
 /**
  * Instances of this class represent the "windows"
@@ -136,6 +137,30 @@ public class Shell extends Decorations {
 	ToolBar toolBar;
 	Map<NSWindow, Integer> windowEmbedCounts;
 	MenuItem escMenuItem;
+
+	private boolean skijaChromeActive;
+	private Canvas skijaTitleBar;
+	private int skijaHoveredButton = CAPTION_BTN_NONE;
+	private int skijaPressedButton = CAPTION_BTN_NONE;
+	private boolean skijaDraggingWindow;
+	private int skijaDragAnchorX;
+	private int skijaDragAnchorY;
+
+	private static final int NS_FULL_SIZE_CONTENT_VIEW_MASK = 1 << 15;
+	private static final long NS_WINDOW_TITLE_HIDDEN = 1L;
+	private static final long SEL_SET_TITLEBAR_TRANSPARENT = OS.sel_registerName("setTitlebarAppearsTransparent:"); //$NON-NLS-1$
+	private static final long SEL_SET_TITLE_VISIBILITY = OS.sel_registerName("setTitleVisibility:"); //$NON-NLS-1$
+	private static final long SEL_STANDARD_WINDOW_BUTTON = OS.sel_registerName("standardWindowButton:"); //$NON-NLS-1$
+	private static final long SEL_PERFORM_WINDOW_DRAG = OS.sel_registerName("performWindowDragWithEvent:"); //$NON-NLS-1$
+
+	private static final int SKIJA_TITLEBAR_HEIGHT_MAIN = 32;
+	private static final int SKIJA_TITLEBAR_HEIGHT_DIALOG = 30;
+	private static final int SKIJA_WINDOW_BORDER = 1;
+	private static final int CAPTION_BTN_WIDTH = 42;
+	private static final int CAPTION_BTN_NONE = 0;
+	private static final int CAPTION_BTN_MIN = 1;
+	private static final int CAPTION_BTN_MAX = 2;
+	private static final int CAPTION_BTN_CLOSE = 3;
 
 	static int DEFAULT_CLIENT_WIDTH = -1;
 	static int DEFAULT_CLIENT_HEIGHT = -1;
@@ -633,6 +658,15 @@ public Point computeSize (int wHint, int hHint, boolean changed) {
 public Rectangle computeTrim (int x, int y, int width, int height) {
 	checkWidget();
 	Rectangle trim = super.computeTrim(x, y, width, height);
+	if (skijaChromeActive && window != null && !_getFullScreen()) {
+		int border = getSkijaBorderInset();
+		int titleH = getSkijaTitleBarHeight();
+		return new Rectangle(
+				trim.x - border,
+				trim.y - titleH,
+				trim.width + border * 2,
+				trim.height + titleH + border);
+	}
 	NSRect rect = new NSRect ();
 	rect.x = trim.x;
 	rect.y = trim.y;
@@ -663,19 +697,27 @@ void createHandle () {
 		} else {
 			window = (NSWindow) new SWTWindow().alloc ();
 		}
+		boolean wantsSkijaChrome = shouldUseSkijaWindowChrome();
 		if ((style & SWT.NO_TRIM) == 0) {
 			if ((style & SWT.TITLE) != 0) styleMask |= OS.NSTitledWindowMask;
 			if ((style & SWT.CLOSE) != 0) styleMask |= OS.NSClosableWindowMask;
 			if ((style & SWT.MIN) != 0) styleMask |= OS.NSMiniaturizableWindowMask;
 			if ((style & SWT.MAX) != 0) styleMask |= OS.NSResizableWindowMask;
 			if ((style & SWT.RESIZE) != 0) styleMask |= OS.NSResizableWindowMask;
+			if (wantsSkijaChrome) {
+				styleMask |= NS_FULL_SIZE_CONTENT_VIEW_MASK;
+			}
 		}
 		NSScreen screen = null;
 		NSScreen primaryScreen = new NSScreen(NSScreen.screens().objectAtIndex(0));
 		if (parent != null) screen = parentWindow ().screen();
 		if (screen == null) screen = primaryScreen;
 		window = window.initWithContentRect(new NSRect(), styleMask, OS.NSBackingStoreBuffered, (style & SWT.ON_TOP) != 0, screen);
-		if ((style & (SWT.NO_TRIM | SWT.BORDER | SWT.SHELL_TRIM)) == 0 || (style & (SWT.TOOL | SWT.SHEET)) != 0) {
+		if (wantsSkijaChrome) {
+			skijaChromeActive = true;
+			window.setHasShadow(true);
+			configureNativeWindowForSkijaChrome();
+		} else if ((style & (SWT.NO_TRIM | SWT.BORDER | SWT.SHELL_TRIM)) == 0 || (style & (SWT.TOOL | SWT.SHEET)) != 0) {
 			window.setHasShadow (true);
 		}
 		if ((style & SWT.NO_MOVE) != 0) {
@@ -825,6 +867,481 @@ void destroyWidget () {
 }
 
 @Override
+void createWidget () {
+	super.createWidget ();
+	if (skijaChromeActive) {
+		initSkijaWindowChrome ();
+	}
+}
+
+@Override
+Color defaultBackground () {
+	SwtThemeConfiguration theme = display != null ? display.getActiveTheme() : null;
+	if (theme != null) {
+		return theme.getColor(SwtThemeConfiguration.TOKEN_SHELL_BACKGROUND);
+	}
+	return super.defaultBackground ();
+}
+
+@Override
+Color defaultForeground () {
+	SwtThemeConfiguration theme = display != null ? display.getActiveTheme() : null;
+	if (theme != null) {
+		return theme.getColor(SwtThemeConfiguration.TOKEN_SHELL_FOREGROUND);
+	}
+	return super.defaultForeground ();
+}
+
+@Override
+Control [] _getChildren () {
+	Control [] all = super._getChildren ();
+	if (skijaTitleBar == null || all.length == 0) {
+		return all;
+	}
+	int count = 0;
+	for (Control c : all) {
+		if (c != skijaTitleBar) {
+			count++;
+		}
+	}
+	if (count == all.length) {
+		return all;
+	}
+	Control [] filtered = new Control [count];
+	int idx = 0;
+	for (Control c : all) {
+		if (c != skijaTitleBar) {
+			filtered [idx++] = c;
+		}
+	}
+	return filtered;
+}
+
+private boolean shouldUseSkijaWindowChrome () {
+	if (!SWT.USE_SKIJA || Boolean.getBoolean("swt.native.window.chrome")) { //$NON-NLS-1$
+		return false;
+	}
+	if ((state & FOREIGN_HANDLE) != 0) {
+		return false;
+	}
+	if ((style & (SWT.NO_TRIM | SWT.SHEET | SWT.H_SCROLL | SWT.V_SCROLL)) != 0) {
+		return false;
+	}
+	return (style & SWT.TITLE) != 0;
+}
+
+private int getSkijaTitleBarHeight () {
+	if (!skijaChromeActive || _getFullScreen ()) {
+		return 0;
+	}
+	return ((style & (SWT.MIN | SWT.MAX)) != 0 && (style & SWT.TOOL) == 0)
+			? SKIJA_TITLEBAR_HEIGHT_MAIN
+			: SKIJA_TITLEBAR_HEIGHT_DIALOG;
+}
+
+private int getSkijaBorderInset () {
+	return (skijaChromeActive && !_getFullScreen ()) ? SKIJA_WINDOW_BORDER : 0;
+}
+
+private void configureNativeWindowForSkijaChrome () {
+	if (!skijaChromeActive || window == null || window.id == 0) {
+		return;
+	}
+	if (OS.objc_msgSend_bool(window.id, OS.sel_respondsToSelector_, SEL_SET_TITLEBAR_TRANSPARENT)) {
+		OS.objc_msgSend(window.id, SEL_SET_TITLEBAR_TRANSPARENT, true);
+	}
+	if (OS.objc_msgSend_bool(window.id, OS.sel_respondsToSelector_, SEL_SET_TITLE_VISIBILITY)) {
+		OS.objc_msgSend(window.id, SEL_SET_TITLE_VISIBILITY, NS_WINDOW_TITLE_HIDDEN);
+	}
+	hideNativeWindowButtons ();
+	SwtThemeConfiguration theme = display != null ? display.getActiveTheme() : null;
+	if (theme != null) {
+		String appearanceName = theme.isDark() ? "NSAppearanceNameDarkAqua" : "NSAppearanceNameAqua"; //$NON-NLS-1$ //$NON-NLS-2$
+		NSAppearance appearance = NSAppearance.appearanceNamed(NSString.stringWith(appearanceName));
+		if (appearance != null) {
+			OS.objc_msgSend(window.id, OS.sel_setAppearance_, appearance.id);
+		}
+	}
+}
+
+private void hideNativeWindowButtons () {
+	if (!skijaChromeActive || window == null || window.id == 0) {
+		return;
+	}
+	if (!OS.objc_msgSend_bool(window.id, OS.sel_respondsToSelector_, SEL_STANDARD_WINDOW_BUTTON)) {
+		return;
+	}
+	long clsTitlebarContainer = OS.objc_getClass("NSTitlebarContainerView"); //$NON-NLS-1$
+	long clsTitlebarView = OS.objc_getClass("NSTitlebarView"); //$NON-NLS-1$
+	for (long btnType = 0; btnType <= 6; btnType++) {
+		long btnId = OS.objc_msgSend(window.id, SEL_STANDARD_WINDOW_BUTTON, btnType);
+		if (btnId != 0) {
+			NSView btnView = new NSView(btnId);
+			btnView.setHidden(true);
+			NSView ancestor = btnView.superview();
+			while (ancestor != null && ancestor.id != 0) {
+				if ((clsTitlebarContainer != 0 && ancestor.isKindOfClass(clsTitlebarContainer))
+						|| (clsTitlebarView != 0 && ancestor.isKindOfClass(clsTitlebarView))) {
+					ancestor.setHidden(true);
+				}
+				ancestor = ancestor.superview();
+			}
+		}
+	}
+}
+
+private void initSkijaWindowChrome () {
+	if (skijaTitleBar != null && !skijaTitleBar.isDisposed()) {
+		return;
+	}
+	skijaTitleBar = new Canvas(this, SWT.NO_FOCUS | SWT.DOUBLE_BUFFERED);
+	Listener chromeListener = event -> {
+		if (isDisposed() || skijaTitleBar == null || skijaTitleBar.isDisposed()) {
+			return;
+		}
+		switch (event.type) {
+		case SWT.Paint -> Drawing.drawWithGC(skijaTitleBar, event.gc, this::paintSkijaTitleBar);
+		case SWT.MouseMove -> onSkijaTitleBarMouseMove(event);
+		case SWT.MouseExit -> {
+			if (skijaHoveredButton != CAPTION_BTN_NONE) {
+				skijaHoveredButton = CAPTION_BTN_NONE;
+				skijaTitleBar.redraw();
+			}
+		}
+		case SWT.MouseDown -> onSkijaTitleBarMouseDown(event);
+		case SWT.MouseUp -> onSkijaTitleBarMouseUp(event);
+		}
+	};
+	skijaTitleBar.addListener(SWT.Paint, chromeListener);
+	skijaTitleBar.addListener(SWT.MouseMove, chromeListener);
+	skijaTitleBar.addListener(SWT.MouseExit, chromeListener);
+	skijaTitleBar.addListener(SWT.MouseDown, chromeListener);
+	skijaTitleBar.addListener(SWT.MouseUp, chromeListener);
+	layoutSkijaChrome ();
+}
+
+private void layoutSkijaChrome () {
+	if (!skijaChromeActive || skijaTitleBar == null || skijaTitleBar.isDisposed()) {
+		return;
+	}
+	hideNativeWindowButtons ();
+	if (_getFullScreen ()) {
+		if (skijaTitleBar.getVisible()) {
+			skijaTitleBar.setVisible(false);
+		}
+		return;
+	}
+	Point sz = getSize();
+	int border = getSkijaBorderInset();
+	int titleH = getSkijaTitleBarHeight();
+	int barW = Math.max(0, sz.x - border * 2);
+	int barH = Math.max(0, titleH - border);
+	if (!skijaTitleBar.getVisible()) {
+		skijaTitleBar.setVisible(true);
+	}
+	Rectangle cur = skijaTitleBar.getBounds();
+	if (cur.x != border || cur.y != border || cur.width != barW || cur.height != barH) {
+		skijaTitleBar.setBounds(border, border, barW, barH);
+	}
+	skijaTitleBar.moveAbove(null);
+}
+
+private int hitTestCaptionButton (int x, int y) {
+	if (skijaTitleBar == null || skijaTitleBar.isDisposed()) {
+		return CAPTION_BTN_NONE;
+	}
+	Point sz = skijaTitleBar.getSize();
+	if (y < 0 || y >= sz.y || x < 0 || x >= sz.x) {
+		return CAPTION_BTN_NONE;
+	}
+	int cursorRight = sz.x;
+	if ((style & SWT.CLOSE) != 0) {
+		if (x >= cursorRight - CAPTION_BTN_WIDTH && x < cursorRight) {
+			return CAPTION_BTN_CLOSE;
+		}
+		cursorRight -= CAPTION_BTN_WIDTH;
+	}
+	if ((style & SWT.MAX) != 0) {
+		if (x >= cursorRight - CAPTION_BTN_WIDTH && x < cursorRight) {
+			return CAPTION_BTN_MAX;
+		}
+		cursorRight -= CAPTION_BTN_WIDTH;
+	}
+	if ((style & SWT.MIN) != 0) {
+		if (x >= cursorRight - CAPTION_BTN_WIDTH && x < cursorRight) {
+			return CAPTION_BTN_MIN;
+		}
+	}
+	return CAPTION_BTN_NONE;
+}
+
+private void onSkijaTitleBarMouseMove (Event e) {
+	if (skijaDraggingWindow && (e.stateMask & SWT.BUTTON1) != 0) {
+		Point screenPt = skijaTitleBar.toDisplay(e.x, e.y);
+		setLocation(screenPt.x - skijaDragAnchorX, screenPt.y - skijaDragAnchorY);
+		return;
+	}
+	int hit = hitTestCaptionButton(e.x, e.y);
+	if (hit != skijaHoveredButton) {
+		skijaHoveredButton = hit;
+		skijaTitleBar.redraw();
+	}
+}
+
+private void onSkijaTitleBarMouseDown (Event e) {
+	if (e.button != 1) {
+		return;
+	}
+	int hit = hitTestCaptionButton(e.x, e.y);
+	if (hit != CAPTION_BTN_NONE) {
+		skijaPressedButton = hit;
+		skijaTitleBar.redraw();
+		return;
+	}
+	skijaPressedButton = CAPTION_BTN_NONE;
+	if (e.count == 2 && (style & (SWT.MAX | SWT.RESIZE)) != 0) {
+		setMaximized(!getMaximized());
+		if (!isDisposed() && skijaTitleBar != null && !skijaTitleBar.isDisposed()) {
+			skijaTitleBar.redraw();
+		}
+		return;
+	}
+	if ((style & SWT.NO_MOVE) == 0 && window != null) {
+		NSEvent currentEvent = NSApplication.sharedApplication().currentEvent();
+		if (currentEvent != null && currentEvent.type() == OS.NSLeftMouseDown
+				&& OS.objc_msgSend_bool(window.id, OS.sel_respondsToSelector_, SEL_PERFORM_WINDOW_DRAG)) {
+			OS.objc_msgSend(window.id, SEL_PERFORM_WINDOW_DRAG, currentEvent.id);
+		} else {
+			skijaDraggingWindow = true;
+			Point screenPt = skijaTitleBar.toDisplay(e.x, e.y);
+			Point winLoc = getLocation();
+			skijaDragAnchorX = screenPt.x - winLoc.x;
+			skijaDragAnchorY = screenPt.y - winLoc.y;
+		}
+	}
+}
+
+private void onSkijaTitleBarMouseUp (Event e) {
+	if (e.button != 1) {
+		return;
+	}
+	skijaDraggingWindow = false;
+	if (skijaPressedButton != CAPTION_BTN_NONE) {
+		int pressed = skijaPressedButton;
+		skijaPressedButton = CAPTION_BTN_NONE;
+		int hit = hitTestCaptionButton(e.x, e.y);
+		skijaHoveredButton = hit;
+		if (skijaTitleBar != null && !skijaTitleBar.isDisposed()) {
+			skijaTitleBar.redraw();
+		}
+		if (hit == pressed) {
+			switch (pressed) {
+			case CAPTION_BTN_CLOSE -> close();
+			case CAPTION_BTN_MAX -> setMaximized(!getMaximized());
+			case CAPTION_BTN_MIN -> setMinimized(true);
+			}
+		}
+	}
+}
+
+private Image resolveTitleBarIcon () {
+	if (image != null && !image.isDisposed()) {
+		return image;
+	}
+	if (images != null && images.length > 0) {
+		Image best = null;
+		int bestDiff = Integer.MAX_VALUE;
+		for (Image candidate : images) {
+			if (candidate != null && !candidate.isDisposed()) {
+				Rectangle b = candidate.getBounds();
+				int diff = Math.abs(b.width - 16) + Math.abs(b.height - 16);
+				if (diff < bestDiff) {
+					bestDiff = diff;
+					best = candidate;
+				}
+			}
+		}
+		if (best != null) {
+			return best;
+		}
+	}
+	if (parent instanceof Shell parentShell && parentShell != this) {
+		return parentShell.resolveTitleBarIcon();
+	}
+	return null;
+}
+
+private void paintSkijaTitleBar (GC gc) {
+	if (skijaTitleBar == null || skijaTitleBar.isDisposed()) {
+		return;
+	}
+	Point sz = skijaTitleBar.getSize();
+	int w = sz.x;
+	int h = sz.y;
+	if (w <= 0 || h <= 0) {
+		return;
+	}
+	gc.setAntialias(SWT.ON);
+	gc.setTextAntialias(SWT.ON);
+
+	SwtThemeConfiguration theme = display.getActiveTheme();
+	boolean isKey = (window != null && window.isKeyWindow()) || display.getActiveShell() == this;
+
+	Color barBg = theme != null
+			? theme.getColor(isKey
+					? SwtThemeConfiguration.TOKEN_TAB_HEADER_BACKGROUND
+					: SwtThemeConfiguration.TOKEN_SHELL_BACKGROUND)
+			: display.getSystemColor(SWT.COLOR_WIDGET_BACKGROUND);
+	Color titleFg = theme != null
+			? theme.getColor(isKey
+					? SwtThemeConfiguration.TOKEN_SHELL_FOREGROUND
+					: SwtThemeConfiguration.TOKEN_DISABLED_FOREGROUND)
+			: display.getSystemColor(SWT.COLOR_WIDGET_FOREGROUND);
+	Color borderColor = theme != null
+			? theme.getColor(SwtThemeConfiguration.TOKEN_BORDER)
+			: display.getSystemColor(SWT.COLOR_WIDGET_NORMAL_SHADOW);
+	Color accentColor = theme != null
+			? theme.getColor(SwtThemeConfiguration.TOKEN_ACCENT)
+			: display.getSystemColor(SWT.COLOR_LIST_SELECTION);
+
+	gc.setBackground(barBg);
+	gc.fillRectangle(0, 0, w, h);
+
+	// Subtle active top accent line
+	if (isKey) {
+		gc.setForeground(accentColor);
+		gc.drawLine(0, 0, w, 0);
+	}
+
+	// Bottom separator keyline
+	gc.setForeground(borderColor);
+	gc.drawLine(0, h - 1, w, h - 1);
+
+	// Right-side IDE window control buttons
+	int buttonsRight = w;
+	if ((style & SWT.CLOSE) != 0) {
+		paintCaptionButton(gc, theme, CAPTION_BTN_CLOSE, buttonsRight - CAPTION_BTN_WIDTH, 0, CAPTION_BTN_WIDTH, h - 1,
+				titleFg, accentColor);
+		buttonsRight -= CAPTION_BTN_WIDTH;
+	}
+	if ((style & SWT.MAX) != 0) {
+		paintCaptionButton(gc, theme, CAPTION_BTN_MAX, buttonsRight - CAPTION_BTN_WIDTH, 0, CAPTION_BTN_WIDTH, h - 1,
+				titleFg, accentColor);
+		buttonsRight -= CAPTION_BTN_WIDTH;
+	}
+	if ((style & SWT.MIN) != 0) {
+		paintCaptionButton(gc, theme, CAPTION_BTN_MIN, buttonsRight - CAPTION_BTN_WIDTH, 0, CAPTION_BTN_WIDTH, h - 1,
+				titleFg, accentColor);
+		buttonsRight -= CAPTION_BTN_WIDTH;
+	}
+
+	// Left-side IDE icon / geometric emblem
+	int contentLeft = 12;
+	Image icon = resolveTitleBarIcon();
+	if (icon != null && !icon.isDisposed()) {
+		Rectangle ib = icon.getBounds();
+		if (ib.width > 0 && ib.height > 0) {
+			int iconY = (h - 16) / 2;
+			gc.drawImage(icon, 0, 0, ib.width, ib.height, contentLeft, iconY, 16, 16);
+			contentLeft += 24;
+		}
+	} else {
+		int badgeSize = 14;
+		int badgeY = (h - badgeSize) / 2;
+		gc.setBackground(accentColor);
+		gc.fillRoundRectangle(contentLeft, badgeY, badgeSize, badgeSize, 6, 6);
+		gc.setForeground(barBg);
+		int prevLw = gc.getLineWidth();
+		gc.setLineWidth(2);
+		int midY = badgeY + badgeSize / 2;
+		gc.drawLine(contentLeft + 4, midY - 3, contentLeft + 7, midY);
+		gc.drawLine(contentLeft + 7, midY, contentLeft + 4, midY + 3);
+		gc.drawLine(contentLeft + 8, midY + 3, contentLeft + 11, midY + 3);
+		gc.setLineWidth(prevLw);
+		contentLeft += 22;
+	}
+
+	// Crisp clipped window title
+	String titleStr = (text != null && !text.isEmpty()) ? text : ""; //$NON-NLS-1$
+	if (!titleStr.isEmpty() && buttonsRight - contentLeft > 20) {
+		gc.setFont(getFont());
+		gc.setForeground(titleFg);
+		int textH = gc.getFontMetrics().getHeight();
+		if (textH <= 0) {
+			textH = gc.textExtent(titleStr).y;
+		}
+		int textY = Math.max(0, (h - textH) / 2);
+		Rectangle oldClip = gc.getClipping();
+		gc.setClipping(contentLeft, 0, Math.max(1, buttonsRight - contentLeft - 8), h);
+		gc.drawText(titleStr, contentLeft, textY, true);
+		gc.setClipping(oldClip);
+	}
+}
+
+private void paintCaptionButton (GC gc, SwtThemeConfiguration theme, int btnId, int bx, int by, int bw, int bh,
+		Color defaultFg, Color accentColor) {
+	boolean hovered = (skijaHoveredButton == btnId);
+	boolean pressed = (skijaPressedButton == btnId);
+	Color iconFg = defaultFg;
+
+	if (hovered || pressed) {
+		Color hoverBg;
+		if (btnId == CAPTION_BTN_CLOSE) {
+			hoverBg = new Color(display, pressed ? 197 : 232, pressed ? 15 : 17, pressed ? 31 : 35);
+			iconFg = new Color(display, 255, 255, 255);
+		} else if (theme != null) {
+			hoverBg = theme.getColor(pressed
+					? SwtThemeConfiguration.TOKEN_BUTTON_HOVER_BACKGROUND
+					: SwtThemeConfiguration.TOKEN_LIST_HOVER_BACKGROUND);
+		} else {
+			hoverBg = display.getSystemColor(SWT.COLOR_WIDGET_LIGHT_SHADOW);
+		}
+		gc.setBackground(hoverBg);
+		int pillRadius = (theme != null && theme.resolveButtonRadius(bh) >= 8) ? 8 : 0;
+		if (pillRadius > 0) {
+			gc.fillRoundRectangle(bx + 3, by + 3, bw - 6, bh - 5, pillRadius, pillRadius);
+		} else {
+			gc.fillRectangle(bx, by + (by == 0 ? 1 : 0), bw, bh - (by == 0 ? 1 : 0));
+		}
+	}
+
+	gc.setForeground(iconFg);
+	int cx = bx + bw / 2;
+	int cy = by + bh / 2;
+	int prevLw = gc.getLineWidth();
+	gc.setLineWidth(1);
+
+	switch (btnId) {
+	case CAPTION_BTN_MIN -> {
+		gc.drawLine(cx - 5, cy, cx + 5, cy);
+		gc.drawLine(cx - 5, cy + 1, cx + 5, cy + 1);
+	}
+	case CAPTION_BTN_MAX -> {
+		if (getMaximized()) {
+			gc.drawRectangle(cx - 5, cy - 3, 7, 7);
+			gc.drawLine(cx - 3, cy - 5, cx + 4, cy - 5);
+			gc.drawLine(cx + 4, cy - 5, cx + 4, cy + 2);
+		} else {
+			gc.drawRectangle(cx - 5, cy - 5, 9, 9);
+		}
+	}
+	case CAPTION_BTN_CLOSE -> {
+		gc.setLineWidth(2);
+		gc.drawLine(cx - 4, cy - 4, cx + 4, cy + 4);
+		gc.drawLine(cx + 4, cy - 4, cx - 4, cy + 4);
+	}
+	}
+	gc.setLineWidth(prevLw);
+}
+
+@Override
+void onDecorationsImageChanged () {
+	if (skijaTitleBar != null && !skijaTitleBar.isDisposed()) {
+		skijaTitleBar.redraw();
+	}
+}
+
+@Override
 void drawBackground (long id, NSGraphicsContext context, NSRect rect) {
 	if (id != view.id) return;
 	if (regionPath != null && background == null) {
@@ -835,6 +1352,28 @@ void drawBackground (long id, NSGraphicsContext context, NSRect rect) {
 		return;
 	}
 	super.drawBackground (id, context, rect);
+	if (skijaChromeActive && !_getFullScreen() && window != null) {
+		SwtThemeConfiguration theme = display != null ? display.getActiveTheme() : null;
+		boolean isKey = window.isKeyWindow() || display.getActiveShell() == this;
+		Color borderColor = theme != null
+				? theme.getColor(isKey
+						? SwtThemeConfiguration.TOKEN_ACCENT
+						: SwtThemeConfiguration.TOKEN_BORDER)
+				: display.getSystemColor(SWT.COLOR_WIDGET_BORDER);
+		double[] rgb = borderColor.handle;
+		NSRect bounds = view.bounds();
+		if (bounds.width > 1 && bounds.height > 1) {
+			context.saveGraphicsState();
+			NSColor.colorWithDeviceRed(rgb[0], rgb[1], rgb[2], 1.0).setStroke();
+			NSRect strokeRect = new NSRect();
+			strokeRect.x = 0.5;
+			strokeRect.y = 0.5;
+			strokeRect.width = bounds.width - 1.0;
+			strokeRect.height = bounds.height - 1.0;
+			NSBezierPath.strokeRect(strokeRect);
+			context.restoreGraphicsState();
+		}
+	}
 }
 
 @Override
@@ -950,6 +1489,14 @@ public Rectangle getClientArea () {
 	checkWidget();
 	NSRect rect;
 	if (window != null) {
+		if (skijaChromeActive && !_getFullScreen()) {
+			rect = window.frame();
+			int border = getSkijaBorderInset();
+			int titleH = getSkijaTitleBarHeight();
+			int width = Math.max(0, (int)rect.width - border * 2);
+			int height = Math.max(0, (int)rect.height - titleH - border);
+			return new Rectangle(border, titleH, width, height);
+		}
 		if (!fixResize ()) {
 			rect = window.contentView().frame();
 		} else {
@@ -1421,6 +1968,10 @@ void register () {
 
 @Override
 void releaseChildren (boolean destroy) {
+	if (skijaTitleBar != null && !skijaTitleBar.isDisposed()) {
+		skijaTitleBar.dispose();
+	}
+	skijaTitleBar = null;
 	Shell [] shells = getShells ();
 	for (int i=0; i<shells.length; i++) {
 		Shell shell = shells [i];
@@ -1697,6 +2248,7 @@ void setBounds (int x, int y, int width, int height, boolean move, boolean resiz
 		frame.height = height;
 		window.setFrame(frame, isVisible());
 	}
+	layoutSkijaChrome ();
 }
 
 @Override
@@ -2039,6 +2591,12 @@ public void setText (String string) {
 	super.setText (string);
 	NSString str = NSString.stringWith(string);
 	window.setTitle(str);
+	if (skijaChromeActive) {
+		hideNativeWindowButtons ();
+		if (skijaTitleBar != null && !skijaTitleBar.isDisposed()) {
+			skijaTitleBar.redraw();
+		}
+	}
 }
 
 @Override
@@ -2102,6 +2660,7 @@ void setWindowVisible (boolean visible, boolean key) {
 		}
 		sendEvent (SWT.Show);
 		if (isDisposed ()) return;
+		layoutSkijaChrome ();
 		topView ().setHidden (false);
 		invalidateVisibleRegion();
 		if (window != null) {
@@ -2326,6 +2885,13 @@ void windowDidBecomeKey(long id, long sel, long notification) {
 		Display display = this.display;
 		display.setMenuBar (menuBar);
 	}
+	if (skijaChromeActive) {
+		layoutSkijaChrome ();
+		if (skijaTitleBar != null && !skijaTitleBar.isDisposed()) {
+			skijaTitleBar.redraw();
+		}
+		redraw();
+	}
 	sendEvent (SWT.Activate);
 	if (isDisposed ()) return;
 	if (!restoreFocus () && !traverseGroup (true)) setFocus ();
@@ -2378,6 +2944,7 @@ void windowDidResize(long id, long sel, long notification) {
 		rect.x = rect.y = 0;
 		window.contentView ().setFrame (rect);
 	}
+	layoutSkijaChrome ();
 	resized = true;
 	sendEvent (SWT.Resize);
 	if (isDisposed ()) return;
@@ -2390,6 +2957,12 @@ void windowDidResize(long id, long sel, long notification) {
 @Override
 void windowDidResignKey(long id, long sel, long notification) {
 	if (display.isDisposed()) return;
+	if (skijaChromeActive) {
+		if (skijaTitleBar != null && !skijaTitleBar.isDisposed()) {
+			skijaTitleBar.redraw();
+		}
+		redraw();
+	}
 	sendEvent (SWT.Deactivate);
 	if (isDisposed ()) return;
 	setActiveControl (null);
@@ -2537,6 +3110,34 @@ boolean windowShouldClose(long id, long sel, long window) {
 @Override
 void windowWillClose(long id, long sel, long notification) {
 	closeWidget(true);
+}
+
+/**
+ * @since 3.133
+ */
+public int getZoom() {
+	checkWidget();
+	return org.eclipse.swt.internal.DPIUtil.getNativeDeviceZoom();
+}
+
+/**
+ * @since 3.134
+ */
+public void setDarkThemePreferred(boolean preferred) {
+	checkWidget();
+	if (window == null) return;
+	String appearanceName = preferred ? "NSAppearanceNameDarkAqua" : "NSAppearanceNameAqua";
+	NSAppearance appearance = NSAppearance.appearanceNamed(NSString.stringWith(appearanceName));
+	if (appearance != null) {
+		OS.objc_msgSend(window.id, OS.sel_setAppearance_, appearance.id);
+	}
+	if (skijaChromeActive) {
+		configureNativeWindowForSkijaChrome ();
+		if (skijaTitleBar != null && !skijaTitleBar.isDisposed()) {
+			skijaTitleBar.redraw();
+		}
+		redraw();
+	}
 }
 
 }

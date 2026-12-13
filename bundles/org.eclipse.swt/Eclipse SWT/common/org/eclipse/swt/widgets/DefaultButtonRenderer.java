@@ -155,6 +155,9 @@ class DefaultButtonRenderer extends ButtonRenderer {
 
 	private void drawPushButton(GC gc, int w, int h) {
 		final boolean isToggle = (button.getStyle() & SWT.TOGGLE) != 0;
+		final org.eclipse.swt.theme.SwtThemeConfiguration theme = button.getDisplay().getActiveTheme();
+		final int arc = theme != null ? theme.getEffectiveButtonArc(h) : 6;
+		final int borderWidth = theme != null ? theme.getEffectiveBorderWidth() : 1;
 		final String key;
 		if (button.isEnabled()) {
 			if (isToggle && button.getSelection()) {
@@ -164,26 +167,44 @@ class DefaultButtonRenderer extends ButtonRenderer {
 			} else if (isHover()) {
 				gc.setBackground(getColor(COLOR_HOVER));
 			} else {
-				gc.setBackground(button.getBackground());
+				gc.setBackground(theme != null ? getColor(COLOR_BACKGROUND) : button.getBackground());
 			}
-			gc.fillRoundRectangle(0, 0, w, h, 6, 6);
+			if (arc > 0) {
+				gc.fillRoundRectangle(0, 0, w, h, arc, arc);
+			} else {
+				gc.fillRectangle(0, 0, w, h);
+			}
 
 			key = isToggle && button.getSelection() || isHover()
 					? COLOR_SELECTION
 					: COLOR_OUTLINE;
 		} else {
+			gc.setBackground(theme != null ? getColor(COLOR_BACKGROUND) : button.getBackground());
+			if (arc > 0) {
+				gc.fillRoundRectangle(0, 0, w, h, arc, arc);
+			} else {
+				gc.fillRectangle(0, 0, w, h);
+			}
 			key = COLOR_OUTLINE_DISABLED;
 		}
 
-		// if the button has focus, the border also changes the color
 		Color fg = getColor(key);
+		int prevLw = gc.getLineWidth();
+		gc.setLineWidth(borderWidth);
 		if (button.hasFocus()) {
 			gc.setForeground(getColor(COLOR_SELECTION));
-		}
-		else {
+		} else {
 			gc.setForeground(fg);
 		}
-		gc.drawRoundRectangle(0, 0, w - 1, h - 1, 6, 6);
+		int inset = borderWidth > 1 ? 1 : 0;
+		int bw = Math.max(1, w - 1 - inset);
+		int bh = Math.max(1, h - 1 - inset);
+		if (arc > 0) {
+			gc.drawRoundRectangle(inset, inset, bw, bh, arc, arc);
+		} else {
+			gc.drawRectangle(inset, inset, bw, bh);
+		}
+		gc.setLineWidth(prevLw);
 		gc.setForeground(fg);
 	}
 }

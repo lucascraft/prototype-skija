@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feature
+      id="org.eclipse.swt.skija.patch.feature"
+      label="Eclipse SWT on Skija Feature Patch (Eclipse 4.35 - 4.40+ Compatible)"
+      version="3.136.100.qualifier"
+      provider-name="Eclipse SWT Skija Initiative">
+
+   <description>
+      p2 Feature Patch replacing native OS widget SWT bundles in org.eclipse.e4.rcp (Eclipse 4.35 through Eclipse 4.40, 4.41, 4.42+) with Skija-accelerated custom-drawn SWT 3.136.100 and vendor-agnostic runtime IDE theming &amp; widget styling support.
+   </description>
+
+   <copyright>
+      Copyright (c) 2024-2026 Eclipse Foundation, Initiative 31 Contributors, and others.
+   </copyright>
+
+   <license url="https://www.eclipse.org/legal/epl-2.0/">
+      Eclipse Public License 2.0 (EPL-2.0)
+   </license>
+
+   <requires>
+      <import feature="org.eclipse.e4.rcp" version="4.35.0" match="compatible" patch="true"/>
+   </requires>
+
+   <plugin
+         id="org.eclipse.swt"
+         version="0.0.0"/>
+
+   <plugin
+         id="org.eclipse.swt.cocoa.macosx.aarch64"
+         os="macosx"
+         ws="cocoa"
+         arch="aarch64"
+         version="0.0.0"
+         fragment="true"/>
+
+   <plugin
+         id="org.eclipse.swt.cocoa.macosx.x86_64"
+         os="macosx"
+         ws="cocoa"
+         arch="x86_64"
+         version="0.0.0"
+         fragment="true"/>
+
+   <plugin
+         id="org.eclipse.swt.gtk.linux.x86_64"
+         os="linux"
+         ws="gtk"
+         arch="x86_64"
+         version="0.0.0"
+         fragment="true"/>
+
+   <plugin
+         id="org.eclipse.swt.gtk.linux.aarch64"
+         os="linux"
+         ws="gtk"
+         arch="aarch64"
+         version="0.0.0"
+         fragment="true"/>
+
+   <plugin
+         id="org.eclipse.swt.win32.win32.x86_64"
+         os="win32"
+         ws="win32"
+         arch="x86_64"
+         version="0.0.0"
+         fragment="true"/>
+
+   <plugin
+         id="org.eclipse.swt.win32.win32.aarch64"
+         os="win32"
+         ws="win32"
+         arch="aarch64"
+         version="0.0.0"
+         fragment="true"/>
+
+</feature>

@@ -71,7 +71,10 @@ public class JSVGRasterizer implements SVGRasterizer {
 	);
 
 	@Override
-	public ImageData rasterizeSVG(InputStream inputStream, int zoom) throws IOException {
+	public ImageData rasterizeSVG(InputStream inputStream, int zoom) {
+		if (zoom <= 0) {
+			SWT.error(SWT.ERROR_INVALID_ARGUMENT);
+		}
 		SVGDocument svgDocument = loadSVG(inputStream);
 		if (svgDocument == null) {
 			SWT.error(SWT.ERROR_INVALID_IMAGE);

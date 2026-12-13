@@ -162,6 +162,16 @@ public RGB getRGB () {
  * </ul>
  */
 public FontData open () {
+	if (SWT.USE_SKIJA && !Boolean.getBoolean("swt.native.dialogs")) { //$NON-NLS-1$
+		SkijaSystemDialogs.FontDialogResult res = SkijaSystemDialogs.openFontDialog(
+				parent, title, fontData, rgb, effectsVisible);
+		if (res == null) {
+			return null;
+		}
+		fontData = res.fontData;
+		rgb = res.rgb;
+		return fontData;
+	}
 	Display display = parent != null ? parent.display : Display.getCurrent ();
 	NSFontPanel panel = NSFontPanel.sharedFontPanel();
 	panel.setTitle(NSString.stringWith(title != null ? title : ""));

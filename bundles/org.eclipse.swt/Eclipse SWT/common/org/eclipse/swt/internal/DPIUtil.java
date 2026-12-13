@@ -116,6 +116,30 @@ public class DPIUtil {
 		autoScaleMethod = AUTO_SCALE_METHOD_SETTING != AutoScaleMethod.AUTO ? AUTO_SCALE_METHOD_SETTING : AutoScaleMethod.NEAREST;
 	}
 
+public static String getEffectiveAutoScaleValue() {
+	return autoScaleValue != null ? autoScaleValue : "integer200";
+}
+
+public static boolean isSetupCompatibleToMonitorSpecificScaling() {
+	if (!"win32".equals(SWT.getPlatform())) {
+		return false;
+	}
+	String prop = System.getProperty(SWT_AUTOSCALE);
+	if (prop == null || "force".equals(System.getProperty(SWT_AUTOSCALE_UPDATE_ON_RUNTIME))) {
+		return true;
+	}
+	String normalized = prop.trim().toLowerCase();
+	if ("quarter".equals(normalized) || "exact".equals(normalized) || "false".equals(normalized)) {
+		return true;
+	}
+	try {
+		Integer.parseInt(normalized);
+		return true;
+	} catch (NumberFormatException e) {
+		return false;
+	}
+}
+
 /**
  * Auto-scale down ImageData
  */
@@ -736,6 +760,12 @@ private static boolean isSupportedAutoScaleForMonitorSpecificScaling() {
 		// unsupported value, use default
 	}
 	return false;
+}
+
+public static int pointToPixel(int size, int zoom) {
+	if (zoom == 100 || size == SWT.DEFAULT) return size;
+	float scaleFactor = zoom / 100f;
+	return Math.round(size * scaleFactor);
 }
 
 /**

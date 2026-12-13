@@ -1,0 +1,33 @@
+# Multi-architecture Linux GTK3 + GTK4 SWT JNI builder (--platform=linux/arm64 & linux/amd64)
+# Uses AlmaLinux 9 (glibc 2.34) to match Eclipse SWT's PERMITTED_GLIBC_VERSION=2.34 checklibs baseline.
+FROM almalinux:9
+
+RUN dnf install -y 'dnf-command(config-manager)' && \
+    dnf config-manager --set-enabled crb && \
+    dnf install -y \
+      atk-devel \
+      binutils \
+      cairo-devel \
+      diffutils \
+      file \
+      findutils \
+      gcc \
+      glib2-devel \
+      gtk3-devel \
+      gtk4-devel \
+      java-21-openjdk-devel \
+      libX11-devel \
+      libXrender-devel \
+      libXt-devel \
+      libXtst-devel \
+      make \
+      mesa-libGL-devel \
+      mesa-libGLU-devel \
+      pkgconf-pkg-config && \
+    dnf clean all
+
+COPY docker-entrypoint-linux.sh /usr/local/bin/docker-entrypoint-linux.sh
+RUN chmod +x /usr/local/bin/docker-entrypoint-linux.sh
+
+WORKDIR /workspace
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint-linux.sh"]

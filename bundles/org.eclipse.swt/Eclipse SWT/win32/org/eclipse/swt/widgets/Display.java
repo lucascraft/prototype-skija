@@ -2383,6 +2383,8 @@ public Thread getSyncThread () {
 @Override
 public Color getSystemColor (int id) {
 	checkDevice ();
+	Color themed = getThemedSystemColor (id);
+	if (themed != null) return themed;
 	int pixel = 0x00000000;
 	switch (id) {
 		case SWT.COLOR_WIDGET_DARK_SHADOW:		pixel = OS.GetSysColor (OS.COLOR_3DDKSHADOW);	break;
@@ -5407,5 +5409,13 @@ private void runWithProperDPIAwareness(Runnable operation) {
 	} else {
 		operation.run();
 	}
+}
+
+/**
+ * @since 3.134
+ */
+public void setDarkThemePreferred(boolean preferred) {
+	checkDevice();
+	OS.setTheme(preferred);
 }
 }

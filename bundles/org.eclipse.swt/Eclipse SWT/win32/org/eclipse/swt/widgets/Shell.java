@@ -581,20 +581,21 @@ void createBalloonTipHandle () {
 }
 
 void setTitleColoring() {
+	setTitleColoring(true);
+}
+
+void setTitleColoring(boolean preferred) {
 	int attributeID = 0;
 	if (OsVersion.IS_WIN10_2004) {
-		// Documented since build 20348, but was already present since build 19041
 		final int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
 		attributeID = DWMWA_USE_IMMERSIVE_DARK_MODE;
 	} else if (OsVersion.IS_WIN10_1809) {
-		// Undocumented value
 		attributeID = 19;
 	} else {
-		// Not supported
 		return;
 	}
 
-	int[] value = new int[] {1};
+	int[] value = new int[] {preferred ? 1 : 0};
 	OS.DwmSetWindowAttribute (handle, attributeID, value, 4);
 }
 
@@ -2753,5 +2754,22 @@ private static void handleDPIChange(Widget widget, int newZoom, float scalingFac
 		return;
 	}
 	shell.layout (null, SWT.DEFER | SWT.ALL | SWT.CHANGED);
+}
+
+/**
+ * @since 3.133
+ */
+@Override
+public int getZoom() {
+	checkWidget();
+	return super.getZoom();
+}
+
+/**
+ * @since 3.134
+ */
+public void setDarkThemePreferred(boolean preferred) {
+	checkWidget();
+	setTitleColoring(preferred);
 }
 }

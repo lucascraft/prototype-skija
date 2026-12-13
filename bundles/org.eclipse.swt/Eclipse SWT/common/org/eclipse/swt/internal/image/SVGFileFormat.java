@@ -54,7 +54,10 @@ public class SVGFileFormat extends FileFormat {
 		try {
 			ImageData rasterizedImageData = RASTERIZER.rasterizeSVG(inputStream, 100 * targetZoom / fileZoom);
 			return List.of(new ElementAtZoom<>(rasterizedImageData, targetZoom));
-		} catch (IOException e) {
+		} catch (RuntimeException e) {
+			if (e instanceof SWTException swtEx) {
+				throw swtEx;
+			}
 			SWT.error(SWT.ERROR_INVALID_IMAGE, e);
 			return List.of();
 		}

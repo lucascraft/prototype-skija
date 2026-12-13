@@ -717,4 +717,18 @@ long gtk_clipboard_wait_for_contents(long clipboard, long target) {
 	}
 	return selection_data;
 }
+
+/**
+ * @since 3.132
+ */
+public java.util.concurrent.CompletableFuture<Object> getContentsAsync(Transfer transfer) {
+	return getContentsAsync(transfer, DND.CLIPBOARD);
+}
+
+/**
+ * @since 3.132
+ */
+public java.util.concurrent.CompletableFuture<Object> getContentsAsync(Transfer transfer, int clipboards) {
+	return java.util.concurrent.CompletableFuture.completedFuture(getContents(transfer, clipboards));
+}
 }

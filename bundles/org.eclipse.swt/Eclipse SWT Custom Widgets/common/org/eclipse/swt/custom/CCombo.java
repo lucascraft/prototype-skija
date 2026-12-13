@@ -21,6 +21,7 @@ import org.eclipse.swt.*;
 import org.eclipse.swt.accessibility.*;
 import org.eclipse.swt.events.*;
 import org.eclipse.swt.graphics.*;
+import org.eclipse.swt.theme.SwtThemeConfiguration;
 import org.eclipse.swt.widgets.*;
 
 /**
@@ -64,6 +65,15 @@ public class CCombo extends Composite {
 	Font font;
 	Shell _shell;
 	private boolean disposed;
+	private final boolean hasSkijaBorder;
+
+	/**
+	 * Internal helper for Skija arrow renderer to check whether a custom background was explicitly set.
+	 * @noreference
+	 */
+	public boolean hasExplicitBackground() {
+		return background != null;
+	}
 
 	static final String PACKAGE_PREFIX = "org.eclipse.swt.custom."; //$NON-NLS-1$
 
@@ -101,8 +111,12 @@ public class CCombo extends Composite {
  * @see Widget#getStyle()
  */
 public CCombo (Composite parent, int style) {
-	// border necessary for skia drawn combo box. 
-	super(parent, style = checkStyle(style) | SWT.BORDER);
+	// Strip SWT.BORDER from Composite handle so Cocoa does not wrap CCombo in a native NSBezelBorder NSScrollView;
+	// paint crisp Skija themed input border directly instead.
+	super(parent, checkStyle(style) & ~SWT.BORDER);
+	int checked = checkStyle(style);
+	this.hasSkijaBorder = (checked & SWT.FLAT) == 0 || (checked & SWT.BORDER) != 0;
+	style = this.hasSkijaBorder ? (super.getStyle() | SWT.BORDER) : super.getStyle();
 	_shell = super.getShell ();
 
 	listener = event -> {
@@ -156,7 +170,7 @@ public CCombo (Composite parent, int style) {
 		}
 	};
 
-	int [] comboEvents = {SWT.Dispose, SWT.FocusIn, SWT.Move, SWT.Resize, SWT.FocusOut};
+	int [] comboEvents = {SWT.Dispose, SWT.FocusIn, SWT.Move, SWT.Resize, SWT.FocusOut, SWT.Paint};
 	for (int comboEvent : comboEvents)
 		this.addListener (comboEvent, listener);
 
@@ -477,7 +491,57 @@ void comboEvent (Event event) {
 			break;
 		case SWT.Resize:
 			internalLayout (false);
+			redraw ();
 			break;
+		case SWT.Paint:
+			Drawing.drawWithGC(this, event.gc, this::paintSkijaComboChrome);
+			break;
+	}
+}
+
+private void paintSkijaComboChrome(GC gc) {
+	Point size = getSize();
+	int width = size.x;
+	int height = size.y;
+	if (width <= 0 || height <= 0) {
+		return;
+	}
+	gc.setAntialias(SWT.ON);
+	SwtThemeConfiguration theme = getDisplay().getActiveTheme();
+	Color comboBg = background != null ? background
+			: (theme != null ? theme.getColor(SwtThemeConfiguration.TOKEN_INPUT_BACKGROUND) : getBackground());
+	int radius = (hasSkijaBorder && theme != null) ? theme.resolveInputRadius(height) : (hasSkijaBorder ? 4 : 0);
+
+	if (hasSkijaBorder && radius > 0) {
+		Composite parent = getParent();
+		Color outerBg = (parent != null && !parent.isDisposed()) ? parent.getBackground() : comboBg;
+		gc.setBackground(outerBg);
+		gc.fillRectangle(0, 0, width, height);
+		gc.setBackground(comboBg);
+		gc.fillRoundRectangle(0, 0, width - 1, height - 1, radius * 2, radius * 2);
+	} else {
+		gc.setBackground(comboBg);
+		gc.fillRectangle(0, 0, width, height);
+	}
+
+	if (hasSkijaBorder) {
+		boolean focused = hasFocus || isFocusControl() || isDropped();
+		Color borderColor;
+		if (focused) {
+			borderColor = theme != null
+					? theme.getColor(SwtThemeConfiguration.TOKEN_INPUT_FOCUS_BORDER)
+					: getDisplay().getSystemColor(SWT.COLOR_LIST_SELECTION);
+		} else {
+			borderColor = theme != null
+					? theme.getColor(SwtThemeConfiguration.TOKEN_INPUT_BORDER)
+					: getDisplay().getSystemColor(SWT.COLOR_WIDGET_BORDER);
+		}
+		gc.setForeground(borderColor);
+		if (radius > 0) {
+			gc.drawRoundRectangle(0, 0, width - 1, height - 1, radius * 2, radius * 2);
+		} else {
+			gc.drawRectangle(0, 0, width - 1, height - 1);
+		}
 	}
 }
 
@@ -496,13 +560,13 @@ public Point computeSize (int wHint, int hHint, boolean changed) {
 		Point textSize = text.computeSize (SWT.DEFAULT, SWT.DEFAULT, changed);
 		Point arrowSize = arrow.computeSize (SWT.DEFAULT, SWT.DEFAULT, changed);
 		Point listSize = list.computeSize (SWT.DEFAULT, SWT.DEFAULT, changed);
-		int borderWidth = getBorderWidth ();
+		int borderWidth = hasSkijaBorder ? 2 : getBorderWidth ();
 
-		height = Math.max (textSize.y, arrowSize.y);
+		height = Math.max (Math.max (textSize.y, arrowSize.y), hasSkijaBorder ? 22 : 18);
 		width = Math.max (textWidth + 2*spacer + arrowSize.x + 2*borderWidth, listSize.x);
 		if (wHint != SWT.DEFAULT) width = wHint;
 		if (hHint != SWT.DEFAULT) height = hHint;
-		return new Point (width + 2*borderWidth, height + 2*borderWidth);
+		return new Point (width + 2*borderWidth, height + (hHint == SWT.DEFAULT ? 2*borderWidth : 0));
 	});
 
 }
@@ -889,6 +953,7 @@ public int getStyle () {
 	if (!text.getEditable()) style |= SWT.READ_ONLY;
 	style &= ~(SWT.LEFT | SWT.CENTER | SWT.RIGHT);
 	style |= getAlignment();
+	if (hasSkijaBorder) style |= SWT.BORDER;
 	return style;
 }
 /**
@@ -968,6 +1033,7 @@ void handleFocus (int type) {
 			display.addFilter (SWT.FocusIn, filter);
 			Event e = new Event ();
 			notifyListeners (SWT.FocusIn, e);
+			if (!isDisposed()) super.redraw();
 			break;
 		}
 		case SWT.FocusOut: {
@@ -981,6 +1047,7 @@ void handleFocus (int type) {
 			display.removeFilter (SWT.FocusIn, filter);
 			Event e = new Event ();
 			notifyListeners (SWT.FocusOut, e);
+			if (!isDisposed()) super.redraw();
 			break;
 		}
 	}
@@ -1180,9 +1247,13 @@ void internalLayout (boolean changed) {
 	Rectangle rect = getClientArea ();
 	int width = rect.width;
 	int height = rect.height;
-	Point arrowSize = arrow.computeSize (SWT.DEFAULT, height, changed);
-	text.setBounds (0, 0, width - arrowSize.x, height);
-	arrow.setBounds (width - arrowSize.x, 0, arrowSize.x, arrowSize.y);
+	int inset = hasSkijaBorder ? 2 : 0;
+	int innerHeight = Math.max(0, height - inset * 2);
+	Point arrowSize = arrow.computeSize (SWT.DEFAULT, innerHeight, changed);
+	int arrowW = Math.min(Math.max(20, arrowSize.x), Math.max(0, width - inset * 2));
+	int textW = Math.max(0, width - arrowW - inset * 2);
+	text.setBounds (inset, inset, textW, innerHeight);
+	arrow.setBounds (width - arrowW - inset, inset, arrowW, innerHeight);
 }
 void listEvent (Event event) {
 	switch (event.type) {
@@ -1331,11 +1402,20 @@ public void paste () {
 void popupEvent(Event event) {
 	switch (event.type) {
 		case SWT.Paint:
-			// draw black rectangle around list
-			Rectangle listRect = list.getBounds();
-			Color black = getDisplay().getSystemColor(SWT.COLOR_BLACK);
-			event.gc.setForeground(black);
-			event.gc.drawRectangle(0, 0, listRect.width + 1, listRect.height + 1);
+			Drawing.drawWithGC(popup, event.gc, gc -> {
+				Rectangle listRect = list.getBounds();
+				SwtThemeConfiguration theme = getDisplay().getActiveTheme();
+				Color popupBg = theme != null
+						? theme.getColor(SwtThemeConfiguration.TOKEN_INPUT_BACKGROUND)
+						: getDisplay().getSystemColor(SWT.COLOR_LIST_BACKGROUND);
+				Color borderColor = theme != null
+						? theme.getColor(SwtThemeConfiguration.TOKEN_INPUT_FOCUS_BORDER)
+						: getDisplay().getSystemColor(SWT.COLOR_WIDGET_BORDER);
+				gc.setBackground(popupBg);
+				gc.fillRectangle(0, 0, listRect.width + 2, listRect.height + 2);
+				gc.setForeground(borderColor);
+				gc.drawRectangle(0, 0, listRect.width + 1, listRect.height + 1);
+			});
 			break;
 		case SWT.Close:
 			event.doit = false;
@@ -2045,6 +2125,37 @@ public static void updateAndRefreshChildren(CCombo combo, Consumer<Widget> child
 	childUpdater.accept(combo.list);
 	childUpdater.accept(combo.arrow);
 	childUpdater.accept(combo.popup);
+}
+
+public int getCaretPosition () {
+	checkWidget ();
+	return (text != null && !text.isDisposed ()) ? text.getCaretPosition () : 0;
+}
+
+public Point getCaretLocation () {
+	checkWidget ();
+	if (text == null || text.isDisposed ()) {
+		return new Point (0, 0);
+	}
+	Point caret = text.getCaretLocation ();
+	Point textLoc = text.getLocation ();
+	return new Point (textLoc.x + caret.x, textLoc.y + caret.y);
+}
+
+public void addSegmentListener (SegmentListener listener) {
+	checkWidget ();
+	if (listener == null) SWT.error (SWT.ERROR_NULL_ARGUMENT);
+	if (text != null && !text.isDisposed ()) {
+		text.addSegmentListener (listener);
+	}
+}
+
+public void removeSegmentListener (SegmentListener listener) {
+	checkWidget ();
+	if (listener == null) SWT.error (SWT.ERROR_NULL_ARGUMENT);
+	if (text != null && !text.isDisposed ()) {
+		text.removeSegmentListener (listener);
+	}
 }
 
 @Override

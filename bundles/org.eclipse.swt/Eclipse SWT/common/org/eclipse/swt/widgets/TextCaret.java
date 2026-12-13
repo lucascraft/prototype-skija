@@ -13,6 +13,7 @@ package org.eclipse.swt.widgets;
 
 import org.eclipse.swt.*;
 import org.eclipse.swt.graphics.*;
+import org.eclipse.swt.theme.SwtThemeConfiguration;
 
 /**
  * Instances of this class provide an i-beam that is typically used as the
@@ -34,26 +35,31 @@ import org.eclipse.swt.graphics.*;
  *      information</a>
  */
 class TextCaret extends Widget {
-	static TextCaret currentCaret;;
+	static TextCaret currentCaret;
+	private static boolean timerRunning;
 	Text parent;
 	int x, y, width, height;
 	boolean isVisible, isShowing;
 	int blinkRate;
 	Image image;
 	Font font;
+	private long lastActivityMillis;
 
-	static final int DEFAULT_WIDTH = 10;
+	static final int DEFAULT_WIDTH = 2;
 
 	static Runnable caretTimer = new Runnable() {
 		@Override
 		public void run() {
+			timerRunning = false;
 			if (currentCaret != null) {
 				if (currentCaret.isDisposed()) {
+					currentCaret = null;
 					return;
 				}
 				if (currentCaret.blinkCaret()) {
 					int blinkRate = currentCaret.blinkRate;
-					if (blinkRate != 0) {
+					if (blinkRate != 0 && !currentCaret.display.isDisposed()) {
+						timerRunning = true;
 						currentCaret.display.timerExec(blinkRate, this);
 					}
 				} else {
@@ -104,7 +110,14 @@ class TextCaret extends Widget {
 	}
 
 	boolean blinkCaret() {
-		if (!isVisible) {
+		if (!isVisible || parent == null || parent.isDisposed()) {
+			return true;
+		}
+		if (System.currentTimeMillis() - lastActivityMillis < 450L) {
+			if (!isShowing) {
+				isShowing = true;
+				parent.redraw();
+			}
 			return true;
 		}
 		if (!isShowing) {
@@ -116,6 +129,18 @@ class TextCaret extends Widget {
 		return hideCaret();
 	}
 
+	void notifyUserActivity() {
+		lastActivityMillis = System.currentTimeMillis();
+		isShowing = true;
+	}
+
+	void updateCaretLayout(int x, int y, int width, int height) {
+		this.x = x;
+		this.y = y;
+		this.width = width;
+		this.height = height;
+	}
+
 	void init() {
 		blinkRate = 570;
 		isVisible = true;
@@ -125,17 +150,12 @@ class TextCaret extends Widget {
 	}
 
 	boolean drawCaret() {
-		if (parent == null) {
+		if (parent == null || parent.isDisposed()) {
 			return false;
 		}
-		if (parent.isDisposed()) {
-			return false;
+		if (width <= 0) {
+			width = DEFAULT_WIDTH;
 		}
-		int nWidth = width, nHeight = height;
-		if (nWidth <= 0) {
-			nWidth = DEFAULT_WIDTH;
-		}
-		setBounds(x, y, nWidth, nHeight);
 		parent.redraw();
 		return true;
 	}
@@ -391,15 +411,13 @@ class TextCaret extends Widget {
 		if (this.x == x && this.y == y && this.width == width && this.height == height) {
 			return;
 		}
-		boolean isFocus = isFocusCaret();
-		if (isFocus && isVisible)
-			hideCaret();
 		this.x = x;
 		this.y = y;
 		this.width = width;
 		this.height = height;
-		if (isFocus && isVisible) {
-			showCaret();
+		if (isFocusCaret() && isVisible && parent != null && !parent.isDisposed()) {
+			isShowing = true;
+			parent.redraw();
 		}
 	}
 
@@ -434,9 +452,14 @@ class TextCaret extends Widget {
 			currentCaret.killFocus();
 		}
 		currentCaret = this;
-		display.timerExec(blinkRate, caretTimer);
+		lastActivityMillis = System.currentTimeMillis();
+		if (!timerRunning && blinkRate > 0 && !display.isDisposed()) {
+			timerRunning = true;
+			display.timerExec(blinkRate, caretTimer);
+		}
 		if (isVisible) {
-			showCaret();
+			isShowing = true;
+			drawCaret();
 		}
 	}
 
@@ -626,10 +649,19 @@ class TextCaret extends Widget {
 	}
 
 	public void paint(GC gc) {
-		if (isShowing) {
+		if (isShowing && isVisible && parent != null && !parent.isDisposed()) {
+			if (image != null && !image.isDisposed()) {
+				gc.drawImage(image, x, y);
+				return;
+			}
 			Color oldBackground = gc.getBackground();
-			gc.setBackground(parent.getForeground());
-			gc.fillRectangle(getBounds());
+			SwtThemeConfiguration theme = parent.getDisplay().getActiveTheme();
+			Color caretColor = theme != null
+					? theme.getColor(SwtThemeConfiguration.TOKEN_ACCENT)
+					: parent.getForeground();
+			gc.setBackground(caretColor);
+			Rectangle b = getBounds();
+			gc.fillRectangle(b.x, b.y, Math.max(2, b.width), Math.max(1, b.height));
 			gc.setBackground(oldBackground);
 		}
 	}

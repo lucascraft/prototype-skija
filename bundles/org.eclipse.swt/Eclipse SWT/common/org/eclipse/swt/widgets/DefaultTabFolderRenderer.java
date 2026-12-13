@@ -1259,6 +1259,16 @@ public class DefaultTabFolderRenderer extends TabFolderRenderer {
 			if (shouldDrawCloseIcon(item)) {
 				drawClose(gc, item.closeRect, item.closeImageState);
 			}
+			var ideTheme = parent.getDisplay().getActiveTheme();
+			if (ideTheme != null && ideTheme.getTabAccentHeight() > 0) {
+				Color prevBg = gc.getBackground();
+				gc.setBackground(ideTheme.getColor(org.eclipse.swt.theme.SwtThemeConfiguration.TOKEN_TAB_ACTIVE_ACCENT));
+				int barH = ideTheme.getTabAccentHeight();
+				boolean drawAtBottom = parent.onBottom ^ ideTheme.isEffectiveTabAccentOnBottom();
+				int barY = drawAtBottom ? (bounds.y + bounds.height - barH) : bounds.y;
+				gc.fillRectangle(bounds.x, barY, Math.max(0, rightEdge - bounds.x), barH);
+				gc.setBackground(prevBg);
+			}
 		}
 	}
 
